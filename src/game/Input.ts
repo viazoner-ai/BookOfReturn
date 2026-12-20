@@ -8,6 +8,8 @@ export class InputManager {
   public altDown = false;
   public fireJustPressed = false;
   public altJustPressed = false;
+  public fireJustReleased = false;
+  public altJustReleased = false;
   public pointerLocked = false;
   private dragging = false;
   private rmbPendingUnlocked = false;
@@ -53,6 +55,8 @@ export class InputManager {
       this.justPressed.clear();
       this.fireDown = false;
       this.altDown = false;
+      this.fireJustReleased = false;
+      this.altJustReleased = false;
       this.dragging = false;
       this.rmbPendingUnlocked = false;
       this.rmbDragDist = 0;
@@ -100,6 +104,8 @@ export class InputManager {
     this.wheelDelta = 0;
     this.fireJustPressed = false;
     this.altJustPressed = false;
+    this.fireJustReleased = false;
+    this.altJustReleased = false;
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -146,8 +152,12 @@ export class InputManager {
   };
 
   private handleMouseUp = (e: MouseEvent): void => {
-    if (e.button === 0) this.fireDown = false;
+    if (e.button === 0) {
+      this.fireDown = false;
+      this.fireJustReleased = true;
+    }
     if (e.button === 2) {
+      this.altJustReleased = true;
       if (this.rmbPendingUnlocked && this.rmbDragDist < 8) {
         this.altJustPressed = true;
       }
@@ -170,9 +180,9 @@ export class InputManager {
       const dx = e.clientX - this.lastX;
       const dy = e.clientY - this.lastY;
       this.rmbDragDist += Math.hypot(dx, dy);
-      if (this.rmbPendingUnlocked && this.rmbDragDist >= 8) {
-        this.altDown = false;
-      }
+      // Keep RMB held during unlocked camera-drag so charge attacks (notably
+      // Archmage supers) can charge while the player aims. A drag still won't
+      // count as an RMB tap because rmbDragDist is checked on mouseup.
       this.mouseDX += dx * 1.4;
       this.mouseDY += dy * 1.4;
       this.lastX = e.clientX;

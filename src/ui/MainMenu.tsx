@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Check, Compass, Crown, Gamepad2, Lock, Play, RotateCcw, Skull, X } from 'lucide-react';
-import type { DifficultyId, HudSnapshot } from '../game/types';
+import { BookOpen, Check, Compass, Crown, Gamepad2, Lock, Play, RotateCcw, Skull, Volume2, VolumeX, X } from 'lucide-react';
+import type { DifficultyId, GameSettings, HudSnapshot } from '../game/types';
 import { DIFFICULTY_CONFIG, DIFFICULTY_ORDER } from '../game/difficulty';
 import { BONUS_LEVEL_META, LEVELS_META } from '../i18n/ru';
 
@@ -10,10 +10,13 @@ interface MainMenuProps {
   onNewGame: (id: DifficultyId) => void;
   onContinue: () => void;
   onSelectLevel: (idx: number, id: DifficultyId) => void;
+  onWatchIntro: () => void;
+  onUpdateSettings: (patch: Partial<GameSettings>) => void;
+  onPlaySoundPreview: () => void;
 }
 
-export const MainMenu: React.FC<MainMenuProps> = ({ hud, onSelectDifficulty, onNewGame, onContinue, onSelectLevel }) => {
-  const [panel, setPanel] = useState<'none' | 'levels' | 'controls'>('none');
+export const MainMenu: React.FC<MainMenuProps> = ({ hud, onSelectDifficulty, onNewGame, onContinue, onSelectLevel, onWatchIntro, onUpdateSettings, onPlaySoundPreview }) => {
+  const [panel, setPanel] = useState<'none' | 'levels' | 'controls' | 'sound'>('none');
   const activeDiff = DIFFICULTY_CONFIG[hud.difficulty] ?? DIFFICULTY_CONFIG.normal;
   const savedDiff = hud.savedDifficulty ? DIFFICULTY_CONFIG[hud.savedDifficulty] : undefined;
 
@@ -150,6 +153,20 @@ export const MainMenu: React.FC<MainMenuProps> = ({ hud, onSelectDifficulty, onN
                 <Gamepad2 className="h-4 w-4 text-[#f0c878]" />
                 Управление
               </button>
+              <button
+                onClick={() => setPanel(panel === 'sound' ? 'none' : 'sound')}
+                className="bronze-btn col-span-2 flex items-center justify-center gap-1.5 rounded-md px-3 py-2.5 text-xs font-bold uppercase tracking-wider"
+              >
+                {hud.settings.muted ? <VolumeX className="h-4 w-4 text-red-300" /> : <Volume2 className="h-4 w-4 text-[#f0c878]" />}
+                Звук: {hud.settings.muted ? 'ВЫКЛ' : 'НАСТРОИТЬ'}
+              </button>
+              <button
+                onClick={onWatchIntro}
+                className="bronze-btn col-span-2 flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-bold uppercase tracking-wider"
+              >
+                <BookOpen className="h-4 w-4 text-[#f0c878]" />
+                Посмотреть вступление
+              </button>
             </div>
           </div>
         </div>
@@ -251,7 +268,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({ hud, onSelectDifficulty, onN
                 ['G', 'Бросить камень'],
                 ['1–9 / Колесо', 'Смена оружия (9 — бонусное)'],
                 ['R', 'Перезарядка арбалета / режим ПКМ посоха IV'],
-                ['Q, Z, X, C, V', 'Пояс зелий (5-й слот — стр. VII)'],
+                ['Q, Z, X, N, V', 'Пояс зелий (4-й слот перенесён на N)'],
+                ['C', 'Использовать колбу маны из запаса'],
+                ['ЛКМ/ПКМ удерживать', 'В «Архимаге» — заряженная сверхатака'],
                 ['B / Tab', 'Книга, оружие и бестиарий'],
                 ['M / Esc', 'Мини-карта / Пауза'],
               ].map(([k, v]) => (
@@ -263,6 +282,51 @@ export const MainMenu: React.FC<MainMenuProps> = ({ hud, onSelectDifficulty, onN
                 </React.Fragment>
               ))}
             </div>
+          </div>
+        )}
+
+        {/* Sound settings Drawer */}
+        {panel === 'sound' && (
+          <div className="stone-panel w-full max-w-md rounded-lg p-5">
+            <div className="mb-4 flex items-center justify-between border-b border-[#c79a52]/30 pb-2">
+              <div>
+                <h2 className="font-display text-xl text-[#fff2d4]">Звук</h2>
+                <p className="text-[11px] text-stone-400">Настройки сохраняются автоматически</p>
+              </div>
+              <button onClick={() => setPanel('none')} className="bronze-btn rounded p-1.5" aria-label="Закрыть настройки звука">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-sm text-[#e5d6b8]">Громкость эффектов и музыки</span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => onUpdateSettings({ muted: !hud.settings.muted })}
+                  className="bronze-btn rounded p-2"
+                  title={hud.settings.muted ? 'Включить звук' : 'Отключить звук'}
+                  aria-label={hud.settings.muted ? 'Включить звук' : 'Отключить звук'}
+                >
+                  {hud.settings.muted ? <VolumeX className="h-4 w-4 text-red-300" /> : <Volume2 className="h-4 w-4 text-[#f0c878]" />}
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={hud.settings.volume}
+                  onChange={(e) => onUpdateSettings({ volume: Number(e.target.value), muted: false })}
+                  className="w-32 accent-[#c79a52]"
+                  aria-label="Громкость звука"
+                />
+                <span className="w-9 text-right text-xs tabular-nums text-stone-300">{Math.round(hud.settings.volume * 100)}%</span>
+              </div>
+            </div>
+            <button
+              onClick={onPlaySoundPreview}
+              className="bronze-btn mt-4 flex w-full items-center justify-center gap-2 rounded py-2 text-xs font-bold uppercase"
+            >
+              <Volume2 className="h-3.5 w-3.5 text-[#f0c878]" /> Проверить магический звук
+            </button>
           </div>
         )}
       </div>

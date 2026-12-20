@@ -6,11 +6,15 @@ import { MainMenu } from './ui/MainMenu';
 import { DeathOverlay, PauseMenu } from './ui/PauseMenu';
 import { BookUI } from './ui/BookUI';
 import { EndingUI } from './ui/EndingUI';
+import { IntroScreen } from './ui/IntroScreen';
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<Game | null>(null);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
+  const [showIntro, setShowIntro] = useState(() => {
+    try { return localStorage.getItem('book_of_return_intro_seen_v1') !== '1'; } catch { return true; }
+  });
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -39,14 +43,21 @@ export function App() {
     <div className="relative h-screen w-screen overflow-hidden bg-[#0c0a09]">
       <canvas ref={canvasRef} className="block h-full w-full cursor-crosshair outline-none" />
 
-      {hud && g && hud.mode === 'menu' && (
+      {hud && g && hud.mode === 'menu' && !showIntro && (
         <MainMenu
           hud={hud}
           onSelectDifficulty={(d) => g.setDifficulty(d)}
           onNewGame={(d) => g.startNewGame(d)}
           onContinue={() => g.continueGame('auto')}
           onSelectLevel={(idx, d) => g.startLevelSelect(idx, d)}
+          onWatchIntro={() => setShowIntro(true)}
+          onUpdateSettings={(patch) => g.updateSettings(patch)}
+          onPlaySoundPreview={() => { g.audio.unlock(); g.audio.play('portal_open', 1.15); }}
         />
+      )}
+
+      {hud && g && hud.mode === 'menu' && showIntro && (
+        <IntroScreen onFinish={() => setShowIntro(false)} />
       )}
 
       {hud && g && hud.mode === 'playing' && (
@@ -55,6 +66,7 @@ export function App() {
           onBindMinimap={bindMinimap}
           onSelectWeapon={(id) => g.selectWeapon(id)}
           onUsePotion={(idx) => g.usePotionSlot(idx)}
+          onUseManaFlask={() => g.useManaFlask()}
           onOpenBook={() => g.setMode('book')}
           onPause={() => g.setMode('paused')}
         />
@@ -65,6 +77,7 @@ export function App() {
           hud={hud}
           onResume={() => g.resume()}
           onSave={() => g.manualSave()}
+          onExportOffline={() => g.exportOfflineHtml()}
           onLoad={() => g.continueGame('manual')}
           onRestart={() => g.restartLevel()}
           onOpenBook={() => g.setMode('book')}

@@ -196,9 +196,36 @@ export function buildLevel9(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLev
   b.stalkerGuard(-4.5, 0, sancZ - 3.0, 38, 'maze_stalker', 1.0);
   b.stalkerGuard(4.5, 0, sancZ - 3.0, 38, 'maze_stalker', 1.0);
 
-  // Trigger right when the player steps onto the relic dais: activates return portal & spawns a pack of 8 stalkers to test the Black Hole!
+  // The giant Matriarch waits unseen beyond the relic dais. Taking the Dark Matter
+  // wakes her together with the pack, turning the secret weapon into a real trial.
+  const mother = b.stalkerGuard(0, 0, sancZ - 5.0, 550, 'lizard_mother', 2.15);
+  mother.isBoss = true;
+  mother.bossKind = 'lizard_mother';
+  mother.damage = 28;
+  mother.speed = 4.8;
+  mother.resistances = ['physical'];
+  mother.active = false;
+  mother.hidden = true;
+  mother.rig.root.visible = false;
+  mother.getBossHud = () => mother.dead || !mother.active ? null : ({
+    id: mother.id,
+    kind: 'lizard_mother',
+    name: 'Ящер-Мать',
+    subtitle: 'Матриарх стаи из Затерянного мира',
+    hp: mother.hp,
+    maxHp: mother.maxHp,
+    resistances: mother.resistances,
+    stateLabel: mother.hp < mother.maxHp * 0.35 ? 'Защищает выводок!' : undefined,
+  });
+
+  // Taking the relic wakes the hidden Matriarch and calls the brood into the shrine.
   b.trigger('l9_relic_ambush', 0, 0, sancZ + 0.5, 3.1, 4.0, 3.1, () => {
     cb.addPortalSeal('l9_relic');
+    mother.hidden = false;
+    mother.active = true;
+    mother.rig.root.visible = true;
+    cb.playSfx('boss_roar', 1.2);
+    cb.showBanner('Из тьмы выходит Ящер-Мать — стая защищает свою матриархиню!', 'danger');
     const pack: THREE.Vector3[] = [
       new THREE.Vector3(-4.2, 0, sancZ + 7.8),
       new THREE.Vector3(-1.8, 0, sancZ + 8.4),

@@ -52,6 +52,9 @@ export class SoundEngine {
   private ambientOscA: OscillatorNode | null = null;
   private ambientOscB: OscillatorNode | null = null;
   private ambientFilter: BiquadFilterNode | null = null;
+  private musicTimer: number | null = null;
+  private musicStep = 0;
+  private musicRootHz = 55;
   private volume = 0.65;
   private muted = false;
   private lastStep = 0;
@@ -68,6 +71,7 @@ export class SoundEngine {
         this.master.connect(this.ctx.destination);
         this.createNoiseBuffer();
         this.setupAmbient();
+        this.startMusicTheme();
       } catch {
         this.ctx = nullBed();
       }
@@ -119,6 +123,46 @@ export class SoundEngine {
     this.ambientOscB.start();
   }
 
+  private startMusicTheme(): void {
+    if (!this.ctx || this.musicTimer !== null) return;
+    const motif = [12, 19, 17, 22, 19, 15, 17, 12, 10, 15, 19, 22, 24, 22, 19, 15];
+    const tick = () => {
+      if (!this.ctx || this.ctx.state === 'closed') {
+        this.musicTimer = null;
+        return;
+      }
+      if (!this.muted && this.ctx.state === 'running') {
+        const semitones = motif[this.musicStep % motif.length];
+        const hz = this.musicRootHz * 2 ** (semitones / 12);
+        // Broad, warm layered notes are intentionally louder than the old faint sine beeps.
+        this.tone(hz, hz * 0.997, 1.25, 'triangle', 0.085);
+        this.tone(hz * 0.5, hz * 0.501, 1.6, 'sine', 0.035);
+        if (this.musicStep % 4 === 0) {
+          const chordHz = this.musicRootHz * 2 ** ([12, 15, 19, 17][Math.floor(this.musicStep / 4) % 4] / 12);
+          this.tone(chordHz, chordHz * 0.999, 2.25, 'triangle', 0.06);
+          this.tone(chordHz * 1.5, chordHz * 1.502, 1.9, 'sine', 0.027);
+          this.tone(this.musicRootHz, this.musicRootHz * 0.99, 1.8, 'sine', 0.04);
+        }
+        if (this.musicStep % 8 === 4) {
+          this.noise(0.22, 180, 'lowpass', 0.018, 0.7, 75);
+        }
+      }
+      this.musicStep++;
+      this.musicTimer = window.setTimeout(tick, 760);
+    };
+    this.musicTimer = window.setTimeout(tick, 600);
+  }
+
+  public dispose(): void {
+    if (this.musicTimer !== null) window.clearTimeout(this.musicTimer);
+    this.musicTimer = null;
+    try { this.ambientOscA?.stop(); } catch { /* already stopped */ }
+    try { this.ambientOscB?.stop(); } catch { /* already stopped */ }
+    this.ctx?.close().catch(() => {});
+    this.ctx = null;
+    this.master = null;
+  }
+
   public setBiomeAmbience(levelIndex: number): void {
     if (!this.ctx || !this.ambientOscA || !this.ambientOscB || !this.ambientFilter) return;
     const notes: [number, number, number][] = [
@@ -131,8 +175,10 @@ export class SoundEngine {
       [65.4, 98, 260],   // 7 ice
       [36.7, 51.9, 200], // 8 rift
       [32.7, 49.0, 145], // 9 bonus void labyrinth
+      [55, 82.4, 190],   // 10 Jurassic valley
     ];
     const [a, b, f] = notes[(levelIndex - 1) % notes.length];
+    this.musicRootHz = a;
     const t = this.ctx.currentTime;
     this.ambientOscA.frequency.setTargetAtTime(a, t, 0.8);
     this.ambientOscB.frequency.setTargetAtTime(b, t, 0.8);
@@ -144,6 +190,7 @@ export class SoundEngine {
     if (now - this.lastStep < (sprinting ? 260 : 390)) return;
     this.lastStep = now;
     if (!this.ctx || !this.master || this.muted) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     const freqMap: Record<SurfaceType, number> = {
       stone: 260,
       grass: 520,
@@ -155,11 +202,18 @@ export class SoundEngine {
       quicksand: 220,
       lava: 150,
     };
-    this.noise(0.06, freqMap[surface] * (0.9 + Math.random() * 0.2), 'bandpass', 0.055, 2.2);
+    const variation = 0.9 + Math.random() * 0.2;
+    this.noise(0.09, freqMap[surface] * variation, 'bandpass', 0.09, 1.4);
+    const thud: Record<SurfaceType, number> = { stone: 112, grass: 76, wood: 94, sand: 68, ice: 132, poison: 88, heal: 102, quicksand: 58, lava: 72 };
+    this.tone(thud[surface] * variation, thud[surface] * 0.62, 0.105, 'triangle', (sprinting ? 0.16 : 0.12));
   }
 
   public play(kind: SfxKind, gainScale = 1): void {
-    if (!this.ctx || !this.master || this.muted || this.ctx.state !== 'running') return;
+    if (!this.ctx || !this.master || this.muted || this.ctx.state === 'closed') return;
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().then(() => this.play(kind, gainScale)).catch(() => {});
+      return;
+    }
     const g = Math.min(1.5, Math.max(0.05, gainScale));
     switch (kind) {
       case 'swing':
@@ -182,26 +236,34 @@ export class SoundEngine {
         setTimeout(() => this.tone(560, 740, 0.06, 'square', 0.07 * g), 120);
         break;
       case 'fireball':
-        this.noise(0.28, 520, 'lowpass', 0.24 * g, 1, 140);
-        this.tone(190, 70, 0.24, 'sawtooth', 0.13 * g);
+        // A rushing flame front, a low impact thump, and tiny crackles rather than a laser beep.
+        this.noise(0.34, 760, 'lowpass', 0.2 * g, 0.8, 125);
+        this.tone(210, 58, 0.32, 'sawtooth', 0.12 * g);
+        this.tone(72, 34, 0.24, 'sine', 0.15 * g);
+        this.noise(0.09, 2400, 'highpass', 0.045 * g, 0.6, 820);
         break;
       case 'ice':
-        this.tone(1280, 620, 0.2, 'triangle', 0.14 * g);
-        this.tone(1760, 980, 0.16, 'sine', 0.1 * g);
-        this.noise(0.14, 2800, 'highpass', 0.09 * g);
+        this.tone(1480, 540, 0.24, 'triangle', 0.12 * g);
+        this.tone(2217, 1280, 0.28, 'sine', 0.08 * g);
+        this.tone(2960, 2050, 0.17, 'sine', 0.045 * g);
+        this.noise(0.18, 3200, 'highpass', 0.07 * g, 0.8, 1200);
         break;
       case 'lightning':
-        this.noise(0.18, 2200, 'bandpass', 0.2 * g, 0.8, 500);
-        this.tone(920, 180, 0.15, 'sawtooth', 0.14 * g);
+        this.noise(0.19, 2600, 'bandpass', 0.19 * g, 0.65, 460);
+        this.tone(1180, 125, 0.19, 'sawtooth', 0.13 * g);
+        setTimeout(() => this.noise(0.055, 3400, 'highpass', 0.085 * g, 0.7, 1250), 48);
         break;
       case 'acid':
-        this.noise(0.26, 1900, 'bandpass', 0.16 * g, 3.0, 900);
-        this.tone(280, 410, 0.14, 'sine', 0.08 * g);
+        this.noise(0.31, 1650, 'bandpass', 0.13 * g, 3.6, 620);
+        this.tone(350, 115, 0.21, 'sine', 0.09 * g);
+        this.tone(510, 225, 0.14, 'triangle', 0.045 * g);
+        setTimeout(() => this.tone(245, 170, 0.09, 'sine', 0.05 * g), 75);
         break;
       case 'portal_shot':
-        this.tone(160, 640, 0.3, 'sawtooth', 0.16 * g);
-        this.tone(480, 110, 0.35, 'sine', 0.18 * g);
-        this.noise(0.25, 900, 'bandpass', 0.14 * g);
+        this.tone(105, 420, 0.38, 'sawtooth', 0.13 * g);
+        this.tone(330, 72, 0.46, 'sine', 0.14 * g);
+        this.noise(0.34, 780, 'bandpass', 0.13 * g, 1.2, 180);
+        this.tone(990, 760, 0.42, 'sine', 0.035 * g);
         break;
       case 'hit':
         this.tone(210, 85, 0.08, 'triangle', 0.16 * g);
@@ -273,8 +335,10 @@ export class SoundEngine {
         this.tone(330, 1320, 0.55, 'triangle', 0.12 * g);
         break;
       case 'boss_roar':
-        this.tone(110, 42, 0.75, 'sawtooth', 0.26 * g);
-        this.noise(0.65, 320, 'lowpass', 0.22 * g, 1.2, 110);
+        this.tone(118 + Math.random() * 16, 38, 0.82, 'sawtooth', 0.22 * g);
+        this.tone(59, 31, 0.9, 'triangle', 0.18 * g);
+        this.noise(0.72, 480, 'lowpass', 0.2 * g, 1.1, 95);
+        this.noise(0.42, 1050, 'bandpass', 0.065 * g, 1.4, 320);
         break;
       case 'teleport':
         this.tone(680, 160, 0.2, 'sine', 0.15 * g);
@@ -285,7 +349,9 @@ export class SoundEngine {
         this.tone(120, 32, 0.36, 'sawtooth', 0.22 * g);
         break;
       case 'potion':
-        this.tone(420, 760, 0.18, 'sine', 0.14 * g);
+        this.tone(310, 680, 0.28, 'sine', 0.11 * g);
+        this.tone(465, 920, 0.36, 'triangle', 0.075 * g);
+        setTimeout(() => this.tone(1180, 1480, 0.22, 'sine', 0.05 * g), 90);
         break;
       case 'jump':
         this.tone(150, 290, 0.1, 'sine', 0.08 * g);
@@ -387,7 +453,7 @@ export class SoundEngine {
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this.master);
-    src.start(t);
+    src.start(t, Math.random() * Math.max(0, 1.45 - duration));
     src.stop(t + duration + 0.02);
   }
 }

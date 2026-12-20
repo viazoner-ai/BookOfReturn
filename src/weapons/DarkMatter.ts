@@ -16,7 +16,7 @@ export function getDarkMatterSpec(altMode = false): WeaponSpec {
       damageMin: 20, // crush DPS while pulling
       damageMax: 24,
       cooldown: 1.75,
-      manaCost: 26,
+      manaCost: 60,
       element: 'dark',
       range: 28,
       speed: 19,

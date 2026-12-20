@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { BookOpen, Lock, Pause, Shield, Sparkles } from 'lucide-react';
+import { BookOpen, Droplet, Lock, Pause, Shield, Sparkles } from 'lucide-react';
 import type { HudSnapshot, WeaponId } from '../game/types';
 import { ELEMENT_LABELS, POTION_KEYS, POTION_TEXT, WEAPON_TEXT } from '../i18n/ru';
 import { DIFFICULTY_CONFIG } from '../game/difficulty';
@@ -10,6 +10,7 @@ interface HUDProps {
   onBindMinimap: (el: HTMLCanvasElement | null) => void;
   onSelectWeapon: (id: WeaponId) => void;
   onUsePotion: (idx: number) => void;
+  onUseManaFlask: () => void;
   onOpenBook: () => void;
   onPause: () => void;
 }
@@ -21,6 +22,7 @@ export const HUD: React.FC<HUDProps> = ({
   onBindMinimap,
   onSelectWeapon,
   onUsePotion,
+  onUseManaFlask,
   onOpenBook,
   onPause,
 }) => {
@@ -33,6 +35,9 @@ export const HUD: React.FC<HUDProps> = ({
 
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
   const mpPct = Math.max(0, Math.min(100, (hud.mana / Math.max(1, hud.maxMana)) * 100));
+  const hpRatio = hpPct / 100;
+  const lowHealth = hpRatio <= 0.35;
+  const criticalHealth = hpRatio <= 0.2;
   const activeProg = hud.weapons[hud.activeWeapon];
   const activeStageInfo = WEAPON_TEXT[hud.activeWeapon].stages[activeProg.stage];
 
@@ -81,9 +86,20 @@ export const HUD: React.FC<HUDProps> = ({
         <div
           className="fixed inset-0"
           style={{
-            background: `radial-gradient(circle, transparent 48%, rgba(190, 18, 28, ${hud.damageFlash * 0.7}) 100%)`,
+            background: `radial-gradient(ellipse at center, transparent 32%, rgba(190, 18, 28, ${Math.min(0.88, hud.damageFlash * 1.05)}) 100%), linear-gradient(90deg, rgba(255,20,35,${hud.damageFlash * 0.18}), transparent 18%, transparent 82%, rgba(255,20,35,${hud.damageFlash * 0.18}))`,
           }}
         />
+      )}
+      {lowHealth && (
+        <div
+          className="pointer-events-none fixed inset-0 animate-low-health-vignette"
+          style={{ background: `radial-gradient(ellipse at center, transparent 38%, rgba(210, 0, 22, ${criticalHealth ? 0.72 : 0.48}) 100%)` }}
+        />
+      )}
+      {lowHealth && (
+        <div className={`fixed left-1/2 top-20 -translate-x-1/2 rounded-full border px-4 py-1.5 text-center text-[10px] font-black uppercase tracking-[0.18em] shadow-[0_0_22px_rgba(220,20,35,.55)] ${criticalHealth ? 'animate-critical-health border-red-200/90 bg-red-950/90 text-red-100' : 'border-red-400/65 bg-red-950/65 text-red-100/90'}`}>
+          {criticalHealth ? 'Критическое здоровье · выпей колбу [Q]' : 'Здоровье низкое · пора лечиться'}
+        </div>
       )}
       {hud.healFlash > 0.01 && (
         <div
@@ -312,9 +328,9 @@ export const HUD: React.FC<HUDProps> = ({
       <div className="fixed inset-x-4 bottom-3 flex items-end justify-between gap-3">
         {/* Ruby HP Orb + Statuses */}
         <div className="flex items-end gap-3">
-          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full border-2 border-[#c79a52] bg-[#1a0808] shadow-[0_6px_22px_rgba(0,0,0,0.85),inset_0_0_16px_rgba(0,0,0,0.9)]">
+          <div className={`relative h-20 w-20 shrink-0 overflow-hidden rounded-full border-2 bg-[#1a0808] shadow-[0_6px_22px_rgba(0,0,0,0.85),inset_0_0_16px_rgba(0,0,0,0.9)] ${lowHealth ? 'animate-health-orb border-red-300' : 'border-[#c79a52]'}`}>
             <div
-              className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-red-950 via-red-600 to-rose-400 transition-[height] duration-150"
+              className={`absolute inset-x-0 bottom-0 transition-[height] duration-150 ${lowHealth ? 'bg-gradient-to-t from-red-950 via-red-700 to-red-400' : 'bg-gradient-to-t from-red-950 via-red-600 to-rose-400'}`}
               style={{ height: `${hpPct}%` }}
             />
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_32%_26%,rgba(255,255,255,0.32),transparent_48%)]" />
@@ -371,6 +387,17 @@ export const HUD: React.FC<HUDProps> = ({
                 </button>
               );
             })}
+            <button
+              onClick={onUseManaFlask}
+              disabled={hud.manaFlasks <= 0 || hud.mana >= hud.maxMana}
+              title={`Колбы маны: ${hud.manaFlasks}/9. Нажмите C, чтобы восстановить до 50% максимальной маны.`}
+              className={`relative flex h-9 w-12 flex-col items-center justify-center rounded border text-[10px] transition ${hud.manaFlasks > 0 ? 'border-cyan-400/75 bg-cyan-950/75 text-cyan-100 hover:border-cyan-200 cursor-pointer' : 'border-stone-700/60 bg-[#120e0b]/65 text-stone-500'}`}
+            >
+              <span className="absolute left-1 top-0.5 text-[8px] font-bold text-cyan-300">C</span>
+              <Droplet className="h-3 w-3 fill-cyan-400/40" />
+              <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 text-[7px] leading-none text-cyan-200/80">/9</span>
+              <span className="absolute right-1 top-0.5 text-[9px] font-bold text-white">{hud.manaFlasks}</span>
+            </button>
             <div
               title="Бросить камень [G]"
               className="ml-1 flex h-9 items-center gap-1 rounded border border-stone-600/60 bg-[#14110e]/80 px-2 text-[10px] text-stone-300"

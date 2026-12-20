@@ -14,6 +14,17 @@ const SAVE_KEY = 'book_of_return_save_v1';
 const SETTINGS_KEY = 'book_of_return_settings_v1';
 const META_KEY = 'book_of_return_meta_v1';
 
+interface PortableSaveBundle {
+  auto?: SaveData;
+  manual?: SaveData;
+  meta?: MetaProgress;
+  settings?: GameSettings;
+}
+
+function getPortableBundle(): PortableSaveBundle | undefined {
+  return (globalThis as typeof globalThis & { __BOOK_RETURN_PORTABLE__?: PortableSaveBundle }).__BOOK_RETURN_PORTABLE__;
+}
+
 export const DEFAULT_SETTINGS: GameSettings = {
   sensitivity: 1.0,
   volume: 0.65,
@@ -76,13 +87,15 @@ export function saveGame(data: SaveData, slot = 'auto'): boolean {
 export function loadGame(slot = 'auto'): SaveData | null {
   try {
     const raw = localStorage.getItem(`${SAVE_KEY}_${slot}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as SaveData;
-    if (!parsed || parsed.version !== 1 || typeof parsed.levelIndex !== 'number') return null;
-    return parsed;
+    if (raw) {
+      const parsed = JSON.parse(raw) as SaveData;
+      if (parsed && parsed.version === 1 && typeof parsed.levelIndex === 'number') return parsed;
+    }
   } catch {
-    return null;
+    // file:// origins may not allow localStorage; use the snapshot embedded in the HTML.
   }
+  const portable = getPortableBundle()?.[slot as 'auto' | 'manual'];
+  return portable && portable.version === 1 && typeof portable.levelIndex === 'number' ? portable : null;
 }
 
 export function hasAnySave(): boolean {
@@ -100,46 +113,50 @@ export function saveSettings(settings: GameSettings): void {
 export function loadSettings(): GameSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<GameSettings>) };
+    if (raw) return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<GameSettings>) };
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    // Use the exported HTML's settings bundle on browsers that block file:// storage.
   }
+  return { ...DEFAULT_SETTINGS, ...(getPortableBundle()?.settings ?? {}) };
 }
 
 export function loadMetaProgress(): MetaProgress {
   const base: MetaProgress = {
     archmageUnlocked: false,
     bonusLevelUnlocked: false,
+    archmageClears: 0,
     completedEndings: [],
     completedDifficulties: [],
   };
+  let parsed: Partial<MetaProgress> | undefined = getPortableBundle()?.meta;
   try {
     const raw = localStorage.getItem(META_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<MetaProgress>;
-      base.archmageUnlocked = Boolean(parsed.archmageUnlocked);
-      base.bonusLevelUnlocked = Boolean(parsed.bonusLevelUnlocked);
-      if (Array.isArray(parsed.completedEndings)) base.completedEndings = parsed.completedEndings;
-      if (Array.isArray(parsed.completedDifficulties)) base.completedDifficulties = parsed.completedDifficulties;
-    }
-    // Backwards compatibility: unlock Archmage if an existing save already has a completed ending
-    if (!base.archmageUnlocked) {
-      const auto = loadGame('auto');
-      const manual = loadGame('manual');
-      const endings = new Set<EndingChoice>([
-        ...base.completedEndings,
-        ...(auto?.completedEndings ?? []),
-        ...(manual?.completedEndings ?? []),
-      ]);
-      if (endings.size > 0) {
-        base.archmageUnlocked = true;
-        base.completedEndings = Array.from(endings);
-        saveMetaProgress(base);
-      }
-    }
+    if (raw) parsed = JSON.parse(raw) as Partial<MetaProgress>;
   } catch {
-    // ignore storage errors
+    // Continue with any portable metadata embedded in this standalone HTML.
+  }
+  if (parsed) {
+    base.archmageUnlocked = Boolean(parsed.archmageUnlocked);
+    base.bonusLevelUnlocked = Boolean(parsed.bonusLevelUnlocked);
+    base.archmageClears = Math.max(0, Math.floor(Number(parsed.archmageClears) || 0));
+    if (Array.isArray(parsed.completedEndings)) base.completedEndings = parsed.completedEndings;
+    if (Array.isArray(parsed.completedDifficulties)) base.completedDifficulties = parsed.completedDifficulties;
+  }
+
+  // Backwards compatibility: unlock Archmage if an existing save already has a completed ending.
+  if (!base.archmageUnlocked) {
+    const auto = loadGame('auto');
+    const manual = loadGame('manual');
+    const endings = new Set<EndingChoice>([
+      ...base.completedEndings,
+      ...(auto?.completedEndings ?? []),
+      ...(manual?.completedEndings ?? []),
+    ]);
+    if (endings.size > 0) {
+      base.archmageUnlocked = true;
+      base.completedEndings = Array.from(endings);
+      saveMetaProgress(base);
+    }
   }
   return base;
 }
@@ -164,6 +181,15 @@ export function recordGameCompletion(difficulty: DifficultyId, ending?: EndingCh
   }
   saveMetaProgress(meta);
   return { meta, newlyUnlocked };
+}
+
+export function recordArchmageClear(): MetaProgress {
+  const meta = loadMetaProgress();
+  meta.archmageUnlocked = true;
+  meta.archmageClears = (meta.archmageClears ?? 0) + 1;
+  if (!meta.completedDifficulties.includes('archmage')) meta.completedDifficulties.push('archmage');
+  saveMetaProgress(meta);
+  return meta;
 }
 
 export function recordBonusLevelUnlocked(): MetaProgress {

@@ -51,7 +51,8 @@ export type BossKind =
   | 'zedek'
   | 'traductus'
   | 'menelkir'
-  | 'korax';
+  | 'korax'
+  | 'lizard_mother';
 
 export type GameMode =
   | 'menu'
@@ -88,6 +89,7 @@ export interface DifficultyConfig {
 export interface MetaProgress {
   archmageUnlocked: boolean;
   bonusLevelUnlocked: boolean;
+  archmageClears: number;
   completedEndings: EndingChoice[];
   completedDifficulties: DifficultyId[];
 }
@@ -229,6 +231,7 @@ export interface SaveData {
   maxHp: number;
   mana: number;
   maxMana: number;
+  manaFlasks?: number;
   pages: number[]; // 1..8
   weapons: Record<WeaponId, WeaponProgress>;
   activeWeapon: WeaponId;
@@ -257,6 +260,7 @@ export interface HudSnapshot {
   maxHp: number;
   mana: number;
   maxMana: number;
+  manaFlasks: number;
   leversDone: number;
   leversTotal: number;
   hasLevelPage: boolean;
@@ -290,6 +294,7 @@ export interface HudSnapshot {
   difficulty: DifficultyId;
   archmageUnlocked: boolean;
   bonusLevelUnlocked: boolean;
+  archmageClears: number;
   newlyUnlockedArchmage: boolean;
   completedDifficulties: DifficultyId[];
   hasSave: boolean;
