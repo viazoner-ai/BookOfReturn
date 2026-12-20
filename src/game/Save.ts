@@ -111,6 +111,7 @@ export function loadMetaProgress(): MetaProgress {
   const base: MetaProgress = {
     archmageUnlocked: false,
     bonusLevelUnlocked: false,
+    archmageClears: 0,
     completedEndings: [],
     completedDifficulties: [],
   };
@@ -120,6 +121,7 @@ export function loadMetaProgress(): MetaProgress {
       const parsed = JSON.parse(raw) as Partial<MetaProgress>;
       base.archmageUnlocked = Boolean(parsed.archmageUnlocked);
       base.bonusLevelUnlocked = Boolean(parsed.bonusLevelUnlocked);
+      base.archmageClears = Math.max(0, Math.floor(Number(parsed.archmageClears) || 0));
       if (Array.isArray(parsed.completedEndings)) base.completedEndings = parsed.completedEndings;
       if (Array.isArray(parsed.completedDifficulties)) base.completedDifficulties = parsed.completedDifficulties;
     }
@@ -164,6 +166,15 @@ export function recordGameCompletion(difficulty: DifficultyId, ending?: EndingCh
   }
   saveMetaProgress(meta);
   return { meta, newlyUnlocked };
+}
+
+export function recordArchmageClear(): MetaProgress {
+  const meta = loadMetaProgress();
+  meta.archmageUnlocked = true;
+  meta.archmageClears = (meta.archmageClears ?? 0) + 1;
+  if (!meta.completedDifficulties.includes('archmage')) meta.completedDifficulties.push('archmage');
+  saveMetaProgress(meta);
+  return meta;
 }
 
 export function recordBonusLevelUnlocked(): MetaProgress {

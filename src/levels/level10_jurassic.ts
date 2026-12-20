@@ -1,67 +1,116 @@
-import type { LevelDef } from '../game/types';
+import * as THREE from 'three';
+import type { PhysicsWorld } from '../game/Physics';
+import { LevelBuilder, type BuiltLevel, type LevelCallbacks } from './LevelBuilder';
 
-/**
- * Бонусный уровень 10 (открывается после прохождения режима «Архимаг»):
- * Юрский период — джунгли, вода, песок, стаи малых и больших ящеров, 2 головоломки майя.
- */
-export const LEVEL_10_JURASSIC: LevelDef = {
-  id: 10,
-  name: 'Бонус: Юрский Период',
-  subtitle: 'Джунгли, пески и храмы майя',
-  biome: 'swamp',
-  ambientColor: 0x3b5e3c,
-  fogColor: 0x263f2c,
-  fogNear: 12,
-  fogFar: 62,
-  skyTop: 0x38bdf8,
-  skyBottom: 0xd9f99d,
-  spawn: [0, 0.05, 22],
-  exitPos: [0, 0.05, -34],
-  requiredSeals: 2,
-  bounds: { minX: -32, maxX: 32, minZ: -40, maxZ: 28 },
-  boxes: [
-    // Центральная песчаная поляна и берега
-    { x: 0, y: -0.5, z: -6, w: 68, h: 1, d: 72, color: 0xc2b280, texture: 'sand' },
-    // Водный пролив (декоративная зона брода)
-    { x: -16, y: -0.35, z: -6, w: 12, h: 0.3, d: 44, color: 0x0ea5e9, texture: 'water', walkThrough: true },
-    { x: 16, y: -0.35, z: -6, w: 12, h: 0.3, d: 44, color: 0x0ea5e9, texture: 'water', walkThrough: true },
-    // Руины пирамиды майя (Головоломка 1 — запад, Головоломка 2 — восток)
-    { x: -24, y: 2.0, z: -18, w: 8, h: 4, d: 8, color: 0x78716c, texture: 'stone' },
-    { x: 24, y: 2.0, z: -18, w: 8, h: 4, d: 8, color: 0x78716c, texture: 'stone' },
-    // Алтарь на севере
-    { x: 0, y: 0.4, z: -34, w: 10, h: 0.8, d: 10, color: 0x57534e, texture: 'stone' },
-  ],
-  levers: [
-    {
-      id: 'maya_puzzle_west',
-      pos: [-20, 0.05, -18],
-      label: 'Печать Майя: Солнце (поверните каменный диск)',
-    },
-    {
-      id: 'maya_puzzle_east',
-      pos: [20, 0.05, -18],
-      label: 'Печать Майя: Змей (совместите руны джунглей)',
-    },
-  ],
-  pickups: [
-    { id: 'jurassic_mana_1', kind: 'mana', pos: [-8, 0.5, 10], amount: 50 },
-    { id: 'jurassic_health_1', kind: 'health', pos: [8, 0.5, 10], amount: 50 },
-    { id: 'jurassic_mana_2', kind: 'mana', pos: [0, 0.5, -14], amount: 75 },
-  ],
-  enemies: [
-    // Малые и средние ящеры
-    { kind: 'chaos_serpent', pos: [-8, 0.05, 8] },
-    { kind: 'chaos_serpent', pos: [8, 0.05, 8] },
-    { kind: 'stalker', pos: [-14, 0.05, 0] },
-    { kind: 'stalker', pos: [14, 0.05, 0] },
-    { kind: 'chaos_serpent', pos: [-6, 0.05, -10] },
-    { kind: 'chaos_serpent', pos: [6, 0.05, -10] },
-    { kind: 'ophidian', pos: [-22, 0.05, -14] },
-    { kind: 'ophidian', pos: [22, 0.05, -14] },
-    // Большие ящеры (усиленные)
-    { kind: 'chaos_serpent', pos: [-4, 0.05, -24], scale: 1.65, hpMult: 2.2 },
-    { kind: 'chaos_serpent', pos: [4, 0.05, -24], scale: 1.65, hpMult: 2.2 },
-    // Босс: Мать Ящеров на алтаре джунглей
-    { kind: 'chaos_serpent', pos: [0, 0.05, -31], scale: 2.4, hpMult: 5.0, isBoss: true, name: 'Мать Ящеров' },
-  ],
-} as unknown as LevelDef;
+/** Bonus world unlocked after an Archmage victory: the Lost Jurassic valley. */
+export function buildLevel10(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLevel {
+  const b = new LevelBuilder(physics, cb);
+  b.isBonus = true;
+  b.spawnPos.set(0, 0.1, 23);
+  b.spawnYaw = Math.PI;
+  b.initialObjective = 'Исследуйте затерянную долину. Найдите Ящера-Мать и одолейте её, чтобы открыть портал домой.';
+
+  // Broad jungle arena with a stepped Maya ruin at its heart.
+  b.floor(0, 0, 0, 62, 58, 'bone_dirt', 'grass');
+  b.zone(0, 0, 0, 62, 58, 14, 'grass', 'Затерянная долина');
+  b.wallX(0, 0, -29, 62, 8, 'moss_stone');
+  b.wallX(0, 0, 29, 62, 8, 'moss_stone');
+  b.wallZ(-31, 0, 0, 58, 8, 'moss_stone');
+  b.wallZ(31, 0, 0, 58, 8, 'moss_stone');
+
+  // Jagged jungle canopy and ruined stone markers around the playable arena.
+  const palms: [number, number][] = [
+    [-25, -20], [-19, -24], [-10, -23], [2, -24], [15, -22], [24, -18],
+    [-26, -8], [25, -5], [-25, 9], [26, 12], [-22, 22], [-13, 24], [15, 23], [24, 21],
+  ];
+  for (const [x, z] of palms) b.tree(x, 0, z, 'palm');
+  for (const [x, z] of [[-14, -13], [14, -13], [-14, 13], [14, 13]] as const) {
+    b.pillar(x, 0, z, 1.3, 5.5, 'moss_stone');
+    b.brazier(x, 0, z, 0x7cfc9a, true);
+  }
+  b.floorRune(0, 0, 0, 'acid', undefined, 4.8);
+  b.ambientMotes(0xa3e635, 100, 58, 8);
+
+  // Three broken Maya stelae hint at the way to wake the Matriarch.
+  for (const [x, z, rot] of [[-5.8, -5.2, 0.2], [5.8, -5.2, -0.2], [0, -10.2, 0]] as const) {
+    const stele = new THREE.Mesh(
+      new THREE.BoxGeometry(1.2, 3.2, 0.52),
+      new THREE.MeshStandardMaterial({ color: 0x596247, roughness: 0.92, emissive: 0x24371a, emissiveIntensity: 0.22 })
+    );
+    stele.position.set(x, 1.6, z);
+    stele.rotation.z = rot;
+    stele.castShadow = true;
+    b.group.add(stele);
+  }
+
+  // The return portal stays dormant until the Matriarch falls.
+  b.setPortal(0, 0, 24.6, Math.PI, 1, 'void', 0.78);
+  b.pickup({ kind: 'health', amount: 55, pos: new THREE.Vector3(-5, 0, 21), label: 'Лекарственная трава' });
+  b.pickup({ kind: 'mana_flask', amount: 60, pos: new THREE.Vector3(5, 0, 21), label: 'Кристалл маны' });
+  b.pickup({ kind: 'potion', potionType: 'health', pos: new THREE.Vector3(-25, 0, 0), label: 'Колба здоровья' });
+  b.pickup({ kind: 'mana_flask', amount: 55, pos: new THREE.Vector3(25, 0, 0), label: 'Колба маны' });
+
+  const raptors: [number, number, number, number][] = [
+    [-22, -14, 55, 1.05], [-16, -4, 48, 1], [-23, 5, 55, 1.08],
+    [-18, 17, 62, 1.12], [-8, 18, 48, 1], [8, 18, 48, 1],
+    [18, 15, 62, 1.12], [23, 4, 55, 1.08], [18, -5, 48, 1],
+    [23, -15, 62, 1.12], [10, -19, 48, 1], [-9, -18, 48, 1],
+    [-4, 8, 52, 1], [4, 8, 52, 1], [-9, 2, 58, 1.1], [9, 2, 58, 1.1],
+  ];
+  for (const [x, z, hp, size] of raptors) b.stalkerGuard(x, 0, z, hp, 'jurassic_raptor', size);
+
+  const matriarch = b.stalkerGuard(0, 0, -3, 650, 'jurassic_matriarch', 2.65);
+  matriarch.isBoss = true;
+  matriarch.bossKind = 'lizard_mother';
+  matriarch.damage = 34;
+  matriarch.speed = 4.6;
+  matriarch.resistances = ['physical'];
+  matriarch.active = false;
+  matriarch.hidden = true;
+  matriarch.rig.root.visible = false;
+  matriarch.getBossHud = () => matriarch.dead || !matriarch.active ? null : ({
+    id: matriarch.id,
+    kind: 'lizard_mother',
+    name: 'Ящер-Мать',
+    subtitle: 'Хозяйка Затерянной долины',
+    hp: matriarch.hp,
+    maxHp: matriarch.maxHp,
+    resistances: matriarch.resistances,
+    stateLabel: matriarch.hp < matriarch.maxHp * 0.35 ? 'В ярости — защищает кладку!' : undefined,
+  });
+  matriarch.onDeath = () => {
+    cb.addPortalSeal('jurassic_matriarch');
+    cb.showBanner('Матриарх пала! Портал домой снова открыт.', 'success');
+    cb.playSfx('victory', 1.0);
+  };
+
+  b.trigger('jurassic_nest_wake', 0, 0, 2.5, 9, 3.8, 9, () => {
+    if (matriarch.dead) return;
+    matriarch.hidden = false;
+    matriarch.active = true;
+    matriarch.rig.root.visible = true;
+    matriarch.state = 'chase';
+    cb.playSfx('boss_roar', 1.25);
+    cb.showBanner('Земля дрожит… Ящер-Мать выходит защищать гнездо!', 'danger');
+    cb.setSubObjective('Одолейте Ящера-Мать и откройте портал возврата');
+    const brood: THREE.Vector3[] = [
+      new THREE.Vector3(-9, 0, -2), new THREE.Vector3(9, 0, -2),
+      new THREE.Vector3(-10, 0, 6), new THREE.Vector3(10, 0, 6),
+      new THREE.Vector3(-4, 0, -12), new THREE.Vector3(4, 0, -12),
+    ];
+    cb.spawnPack?.('stalker', brood, 'jurassic_brood');
+  });
+
+  return b.finalize(10, {
+    fogColor: 0x263f2b,
+    fogNear: 40,
+    fogFar: 125,
+    skyTop: 0x1a3928,
+    skyBottom: 0xb6ae73,
+    sunColor: 0xffe6a0,
+    sunIntensity: 1.6,
+    sunPos: new THREE.Vector3(-32, 55, -26),
+    ambientColor: 0x89b57a,
+    ambientIntensity: 1.2,
+  });
+}

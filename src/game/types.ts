@@ -89,6 +89,7 @@ export interface DifficultyConfig {
 export interface MetaProgress {
   archmageUnlocked: boolean;
   bonusLevelUnlocked: boolean;
+  archmageClears: number;
   completedEndings: EndingChoice[];
   completedDifficulties: DifficultyId[];
 }
@@ -291,6 +292,7 @@ export interface HudSnapshot {
   difficulty: DifficultyId;
   archmageUnlocked: boolean;
   bonusLevelUnlocked: boolean;
+  archmageClears: number;
   newlyUnlockedArchmage: boolean;
   completedDifficulties: DifficultyId[];
   hasSave: boolean;

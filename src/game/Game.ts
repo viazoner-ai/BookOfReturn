@@ -16,17 +16,18 @@ import type {
   SavedReturnLevel,
   WeaponId,
 } from './types';
-import { BONUS_LEVEL_INDEX, ELEMENT_LABELS, getLevelMeta, LEVELS_META, PART_TEXT, PORTAL_UNSTABLE_MSG, POTION_TEXT, WEAPON_TEXT } from '../i18n/ru';
+import { BONUS_LEVEL_INDEX, JURASSIC_LEVEL_INDEX, ELEMENT_LABELS, getLevelMeta, LEVELS_META, PART_TEXT, PORTAL_UNSTABLE_MSG, POTION_TEXT, WEAPON_TEXT } from '../i18n/ru';
 import { GameRenderer } from './Renderer';
 import { PhysicsWorld } from './Physics';
 import { InputManager } from './Input';
 import { SoundEngine, type SfxKind } from './Audio';
 import { Player } from './Player';
-import { hasAnySave, loadGame, loadMetaProgress, loadSettings, recordBonusLevelUnlocked, recordGameCompletion, saveGame, saveSettings } from './Save';
+import { hasAnySave, loadGame, loadMetaProgress, loadSettings, recordArchmageClear, recordBonusLevelUnlocked, recordGameCompletion, saveGame, saveSettings } from './Save';
 import { findSafeSpawnNear, getDifficultyConfig, PORTAL_AMBUSHES } from './difficulty';
 import { buildLevel, type BuiltLevel } from '../levels';
 import { FxManager, Projectile, type ProjectileInit } from '../entities/Projectile';
 import { Pickup, type PickupInit } from '../entities/Pickup';
+import { Portal } from '../entities/Portal';
 import type { PuzzleNode } from '../entities/Lever';
 import type { CombatContext, DamageInfo, Enemy } from '../entities/Enemy';
 import { createEnemy, ENEMY_ARCHETYPES } from '../entities/enemies';
@@ -74,7 +75,7 @@ export class Game {
   private bannerTimer = 0;
   private bannerPriority = 0;
   private bannerSeq = 1;
-  private meta: MetaProgress = { archmageUnlocked: false, bonusLevelUnlocked: false, completedEndings: [], completedDifficulties: [] };
+  private meta: MetaProgress = { archmageUnlocked: false, bonusLevelUnlocked: false, archmageClears: 0, completedEndings: [], completedDifficulties: [] };
   private newlyUnlockedArchmage = false;
   private returnFromBonus: SavedReturnLevel | null = null;
   private hitMarker: HudSnapshot['hitMarker'] = 'none';
@@ -221,6 +222,7 @@ export class Game {
 
   public startLevelSelect(levelIdx: number, difficulty?: DifficultyId): void {
     if (levelIdx === BONUS_LEVEL_INDEX && !this.meta.bonusLevelUnlocked) return;
+    if (levelIdx === JURASSIC_LEVEL_INDEX && this.meta.archmageClears < 1) return;
     this.audio.unlock();
     const diff = this.resolveAllowedDifficulty(difficulty);
     const cfg = getDifficultyConfig(diff);
@@ -295,6 +297,10 @@ export class Game {
     this.player.pages.add(8);
     const rec = recordGameCompletion(this.player.difficulty);
     this.meta = rec.meta;
+    if (this.player.difficulty === 'archmage') {
+      this.meta = recordArchmageClear();
+      this.showBanner(`Архимаг пройден! Открыт бонусный мир · следующий цикл сложности ×${Math.pow(2, Math.min(8, this.meta.archmageClears))}.`, 'gold', 5.5, 5);
+    }
     if (rec.newlyUnlocked) this.newlyUnlockedArchmage = true;
     this.audio.play('victory', 1.1);
     this.endingChoice = null;
@@ -423,7 +429,7 @@ export class Game {
       spawnPack: (kind, positions, tag) => {
         if (!this.level) return;
         const cfg = getDifficultyConfig(this.player.difficulty);
-        const mult = Math.max(1, Math.round(cfg.enemyCountMult));
+        const mult = Math.max(1, Math.round(cfg.enemyCountMult * this.getArchmageCycleMultiplier()));
         const occupied = this.level.enemies.filter((e) => !e.dead).map((e) => e.pos.clone());
         const arch = ENEMY_ARCHETYPES[kind];
         for (let m = 0; m < mult; m++) {
@@ -445,7 +451,7 @@ export class Game {
             const e = createEnemy(kind, sp, tag);
             e.maxHp = 38;
             e.hp = 38;
-            e.applyDifficulty(cfg.enemyHpMult, cfg.enemySpeedMult);
+            e.applyDifficulty(cfg.enemyHpMult * this.getArchmageCycleMultiplier(), cfg.enemySpeedMult);
             e.state = 'chase';
             this.level.group.add(e.rig.root);
             this.level.enemies.push(e);
@@ -454,6 +460,19 @@ export class Game {
         }
       },
     });
+
+    // After the first Archmage clear, the Book's altar room reveals the Jurassic portal.
+    if (index === 8 && this.meta.archmageClears > 0 && !built.secretPortal) {
+      const portal = new Portal(new THREE.Vector3(8.7, 0, -34), Math.PI / 2, 1, 'void', 0.72);
+      portal.sync(1, 1, true);
+      built.group.add(portal.mesh);
+      built.secretPortal = {
+        portal,
+        targetLevel: JURASSIC_LEVEL_INDEX,
+        returnPos: new THREE.Vector3(0, 0, -34),
+        returnYaw: Math.PI / 2,
+      };
+    }
 
     this.level = built;
     this.renderer.scene.add(built.group);
@@ -522,14 +541,20 @@ export class Game {
     }
   }
 
+  private getArchmageCycleMultiplier(): number {
+    return this.player.difficulty === 'archmage' ? 2 ** Math.min(8, this.meta.archmageClears) : 1;
+  }
+
   private applyDifficultyToLevel(built: BuiltLevel): void {
     const cfg = getDifficultyConfig(this.player.difficulty);
+    const cycleMult = this.getArchmageCycleMultiplier();
+    const enemyCountMult = cfg.enemyCountMult * cycleMult;
     const baseRegulars = built.enemies.filter((e) => !e.isBoss);
     const occupied = built.enemies.map((e) => e.pos.clone());
 
     // Duplicate regular monsters on Archmage (enemyCountMult = 2) at validated nearby spots
-    if (cfg.enemyCountMult > 1) {
-      const extraCopies = Math.round(cfg.enemyCountMult) - 1;
+    if (enemyCountMult > 1) {
+      const extraCopies = Math.round(enemyCountMult) - 1;
       for (let i = 0; i < baseRegulars.length; i++) {
         const src = baseRegulars[i];
         const kind = src.kind as EnemyKind;
@@ -558,9 +583,9 @@ export class Game {
     // Scale HP & speed of all enemies and bosses
     for (const e of built.enemies) {
       if (e.isBoss) {
-        e.applyDifficulty(cfg.bossHpMult, Math.max(0.95, 1 + (cfg.enemySpeedMult - 1) * 0.6));
+        e.applyDifficulty(cfg.bossHpMult * cycleMult, Math.max(0.95, 1 + (cfg.enemySpeedMult - 1) * 0.6));
       } else {
-        e.applyDifficulty(cfg.enemyHpMult, cfg.enemySpeedMult);
+        e.applyDifficulty(cfg.enemyHpMult * cycleMult, cfg.enemySpeedMult);
       }
     }
   }
@@ -568,7 +593,7 @@ export class Game {
   private spawnPortalAmbush(baseKinds: EnemyKind[], anchorOverride?: [number, number, number]): number {
     if (!this.level || !this.level.portal || baseKinds.length === 0) return 0;
     const cfg = getDifficultyConfig(this.player.difficulty);
-    const mult = Math.max(1, Math.round(cfg.enemyCountMult));
+    const mult = Math.max(1, Math.round(cfg.enemyCountMult * this.getArchmageCycleMultiplier()));
     const kinds: EnemyKind[] = [];
     for (let m = 0; m < mult; m++) kinds.push(...baseKinds);
 
@@ -594,7 +619,7 @@ export class Game {
       });
       occupied.push(sp);
       const e = createEnemy(kind, sp, 'portal_ambush');
-      e.applyDifficulty(cfg.enemyHpMult, cfg.enemySpeedMult);
+      e.applyDifficulty(cfg.enemyHpMult * this.getArchmageCycleMultiplier(), cfg.enemySpeedMult);
       this.level.group.add(e.rig.root);
       this.level.enemies.push(e);
       this.fx.burst(sp.clone().add(new THREE.Vector3(0, 1.1, 0)), 0x67fff0, 14, 5.5, 1.5, 1.1);
@@ -798,14 +823,14 @@ export class Game {
       playerInvisible: this.player.statuses.invisibility > 0,
       cameraPos: this.renderer.camera.position,
       time: this.time,
-      enemyCountMult: getDifficultyConfig(this.player.difficulty).enemyCountMult,
+      enemyCountMult: getDifficultyConfig(this.player.difficulty).enemyCountMult * this.getArchmageCycleMultiplier(),
       enemies: this.level?.enemies,
       spawnProjectile: (init) => this.spawnProjectile(init),
       damagePlayer: (amt, opts) => this.damagePlayer(amt, opts),
       spawnEnemy: (kind, pos, tag) => {
         const cfg = getDifficultyConfig(this.player.difficulty);
         const e = createEnemy(kind, pos, tag);
-        e.applyDifficulty(cfg.enemyHpMult, cfg.enemySpeedMult);
+        e.applyDifficulty(cfg.enemyHpMult * this.getArchmageCycleMultiplier(), cfg.enemySpeedMult);
         this.level?.group.add(e.rig.root);
         this.level?.enemies.push(e);
         return e;
@@ -923,7 +948,7 @@ export class Game {
     if (this.mode !== 'playing') return;
     const cfg = getDifficultyConfig(this.player.difficulty);
     const diffMult = opts?.isEnv ? 1 : (opts?.fromBoss || opts?.attacker?.isBoss) ? cfg.bossDmgMult : cfg.enemyDmgMult;
-    let dmg = amount * diffMult;
+    let dmg = amount * diffMult * this.getArchmageCycleMultiplier();
     if (this.player.statuses.blocking) {
       dmg *= 1 - this.player.getBlockReduction();
       this.audio.play('block', 0.9);
@@ -2904,7 +2929,7 @@ export class Game {
         p.mana = p.maxMana;
         this.loadLevel(sec.targetLevel, true);
         const bMeta = getLevelMeta(sec.targetLevel);
-        this.showBanner(`Тайный мир: «${bMeta.name}»! Пробейтесь к реликвии Тьмы!`, 'gold', 5.5, 4);
+        this.showBanner(`Открыт тайный мир: «${bMeta.name}»!`, 'gold', 5.5, 4);
         return;
       }
     }
@@ -3144,6 +3169,7 @@ export class Game {
       difficulty: this.player.difficulty,
       archmageUnlocked: this.meta.archmageUnlocked,
       bonusLevelUnlocked: this.meta.bonusLevelUnlocked,
+      archmageClears: this.meta.archmageClears,
       newlyUnlockedArchmage: this.newlyUnlockedArchmage,
       completedDifficulties: [...this.meta.completedDifficulties],
       hasSave: hasAnySave(),
