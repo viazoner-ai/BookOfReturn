@@ -712,7 +712,7 @@ export class Player {
     this.maxHp = d.maxHp || 100;
     this.mana = Math.min(d.maxMana || 100, d.mana ?? 100);
     this.maxMana = d.maxMana || 100;
-    this.manaFlasks = Math.max(0, Math.min(99, d.manaFlasks ?? 0));
+    this.manaFlasks = Math.max(0, Math.min(9, d.manaFlasks ?? 0));
     this.pages = new Set(d.pages ?? []);
     this.weapons = { ...createDefaultWeapons(), ...(d.weapons ?? {}) };
     this.activeWeapon = d.activeWeapon && this.weapons[d.activeWeapon]?.unlocked ? d.activeWeapon : 'fists';

@@ -390,11 +390,12 @@ export const HUD: React.FC<HUDProps> = ({
             <button
               onClick={onUseManaFlask}
               disabled={hud.manaFlasks <= 0 || hud.mana >= hud.maxMana}
-              title={`Колбы маны: ${hud.manaFlasks}. Нажмите N, чтобы восстановить до 50% максимальной маны.`}
+              title={`Колбы маны: ${hud.manaFlasks}/9. Нажмите N, чтобы восстановить до 50% максимальной маны.`}
               className={`relative flex h-9 w-12 flex-col items-center justify-center rounded border text-[10px] transition ${hud.manaFlasks > 0 ? 'border-cyan-400/75 bg-cyan-950/75 text-cyan-100 hover:border-cyan-200 cursor-pointer' : 'border-stone-700/60 bg-[#120e0b]/65 text-stone-500'}`}
             >
               <span className="absolute left-1 top-0.5 text-[8px] font-bold text-cyan-300">N</span>
               <Droplet className="h-3 w-3 fill-cyan-400/40" />
+              <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 text-[7px] leading-none text-cyan-200/80">/9</span>
               <span className="absolute right-1 top-0.5 text-[9px] font-bold text-white">{hud.manaFlasks}</span>
             </button>
             <div

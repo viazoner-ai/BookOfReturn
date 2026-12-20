@@ -1237,7 +1237,10 @@ export class Game {
       this.renderer.vmFlashLight.intensity = Math.max(this.renderer.vmFlashLight.intensity, 3.2 + Math.sin(this.time * 14) * 0.8);
     }
     if (p.statuses.stun <= 0) {
+      const chargeWasFired = this.chargeFired;
       const charging = this.updateArchmageCharge(dt);
+      const archmageMouseRelease = p.difficulty === 'archmage' && !chargeWasFired &&
+        (this.input.fireJustReleased || this.input.altJustReleased);
       const canAlt = hasWeaponAltAttack(p.activeWeapon, activeProg);
       // Fists II+: RMB press unleashes fire attack & ignites; holding RMB maintains fiery block!
       // Other weapons: RMB fires elemental alt-attack (hold works when pointer-locked; click works when unlocked).
@@ -1259,7 +1262,11 @@ export class Game {
             p.activeWeapon !== 'fists' &&
             p.activeWeapon !== 'portalartifact' &&
             p.activeWeapon !== 'darkmatter'));
-      if (wantAlt) {
+      if (archmageMouseRelease) {
+        // Archmage mouse taps keep the familiar attack; only a full hold consumes
+        // the charge and replaces it with the super attack.
+        this.tryFire(this.input.altJustReleased || this.input.altJustPressed);
+      } else if (wantAlt) {
         this.tryFire(true);
       } else if (!charging && (this.input.fireDown || this.input.isDown('KeyF')) && !p.statuses.blocking) {
         this.tryFire(false);
@@ -1354,7 +1361,7 @@ export class Game {
     this.audio.play('swing', 0.7);
   }
 
-  private spawnPortalDrop(center: THREE.Vector3, ctx: CombatContext): void {
+  private spawnPortalDrop(center: THREE.Vector3, ctx: CombatContext, upgradeScale = 1): void {
     const root = new THREE.Group();
     const pick = Math.floor(Math.random() * 4);
     const material = (color: number, roughness = 0.7) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.12 });
@@ -1407,7 +1414,7 @@ export class Game {
     root.position.set(center.x, Math.max(center.y + 12, floor + 14), center.z);
     root.rotation.y = Math.random() * Math.PI * 2;
     this.renderer.scene.add(root);
-    this.portalDrops.push({ root, velocity: 0, age: 0, impactRadius: 4.2, damage: 120, landed: false });
+    this.portalDrops.push({ root, velocity: 0, age: 0, impactRadius: 4.2 * upgradeScale, damage: 120 * upgradeScale, landed: false });
     this.fx.spawnVoidFlash(center.clone().add(new THREE.Vector3(0, 12, 0)), 0.3, 2.1, 0.55, 0xc084fc);
     this.showBanner(`Из портала падает ${root.userData.dropName}!`, 'gold', 2.5);
     this.audio.play('portal_shot', 1.0);
@@ -1487,10 +1494,13 @@ export class Game {
       p.mana -= spec.manaCost;
       const forward = p.getForward();
       const center = p.pos.clone().addScaledVector(forward, 8);
-      const radius = spec.kind === 'portal_banish' ? 5.5 : spec.kind === 'super_darkness' ? 8 : 6;
+      // Artifact-part upgrades raise the weapon stage; scale charged supers with
+      // that same progression so collected parts improve both ordinary and held attacks.
+      const upgradeScale = 1 + Math.max(0, p.weapons[p.activeWeapon].stage - 1) * 0.18;
+      const radius = (spec.kind === 'portal_banish' ? 5.5 : spec.kind === 'super_darkness' ? 8 : 6) * upgradeScale;
       const ctx = this.makeCombatContext();
       if (spec.kind === 'portal_sky_drop') {
-        this.spawnPortalDrop(center, ctx);
+        this.spawnPortalDrop(center, ctx, upgradeScale);
         return true;
       }
       let hits = 0;
@@ -1500,7 +1510,7 @@ export class Game {
         if (dist > radius + enemy.radius) continue;
         if (spec.kind === 'portal_banish' || spec.kind === 'super_darkness') {
           if (enemy.isBoss) {
-            this.applyEnemyDamage(enemy, { amount: 95, element: 'dark', weaponId: p.activeWeapon, fromAoe: true, hitPoint: enemy.getCenter() }, ctx);
+            this.applyEnemyDamage(enemy, { amount: 95 * upgradeScale, element: 'dark', weaponId: p.activeWeapon, fromAoe: true, hitPoint: enemy.getCenter() }, ctx);
           } else {
             this.applyEnemyDamage(enemy, { amount: 9999, element: 'dark', weaponId: p.activeWeapon, fromAoe: true, hitPoint: enemy.getCenter() }, ctx);
           }
@@ -1511,7 +1521,7 @@ export class Game {
             : spec.kind.includes('lightning') || spec.kind.includes('tornado') ? 'lightning'
             : 'physical';
           this.applyEnemyDamage(enemy, {
-            amount: spec.kind.includes('piercer') ? 105 : 58,
+            amount: (spec.kind.includes('piercer') ? 105 : 58) * upgradeScale,
             element,
             weaponId: p.activeWeapon,
             fromAoe: true,
@@ -2821,7 +2831,7 @@ export class Game {
         this.showBanner(`Энергия маны: +${pk.amount}`, 'info', 1.5);
         break;
       case 'mana_flask':
-        if (p.manaFlasks >= 99) return;
+        if (p.manaFlasks >= 9) return;
         p.manaFlasks++;
         this.audio.play('pickup', 0.95);
         this.showBanner(`Колба маны подобрана · запас: ${p.manaFlasks} · использовать [N]`, 'info', 2.0);
@@ -3244,6 +3254,7 @@ export class Game {
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleGlobalKey);
     this.input.detach();
+    this.audio.dispose();
     this.fx.clear();
     this.renderer.dispose();
   }
