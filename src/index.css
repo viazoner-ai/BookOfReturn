@@ -141,6 +141,16 @@
   animation: pulseGlow 2.4s ease-in-out infinite;
 }
 
+@keyframes intro-image-in {
+  0% { opacity: 0; transform: scale(1.08); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes intro-copy-in {
+  0% { opacity: 0; transform: translateY(18px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
 @keyframes kbSlowIn {
   0% { transform: scale(1.01) translate3d(0, 0, 0); }
   100% { transform: scale(1.09) translate3d(0, -1.2%, 0); }
