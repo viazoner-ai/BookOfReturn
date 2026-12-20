@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, FolderOpen, Home, Play, RotateCcw, Save, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, FileDown, FolderOpen, Home, Play, RotateCcw, Save, Volume2, VolumeX } from 'lucide-react';
 import type { GameSettings, HudSnapshot } from '../game/types';
 import { BONUS_LEVEL_META, LEVELS_META } from '../i18n/ru';
 import { DIFFICULTY_CONFIG } from '../game/difficulty';
@@ -8,6 +8,7 @@ interface PauseMenuProps {
   hud: HudSnapshot;
   onResume: () => void;
   onSave: () => void;
+  onExportOffline: () => boolean;
   onLoad: () => void;
   onRestart: () => void;
   onOpenBook: () => void;
@@ -20,6 +21,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
   hud,
   onResume,
   onSave,
+  onExportOffline,
   onLoad,
   onRestart,
   onOpenBook,
@@ -28,6 +30,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
   onMenu,
 }) => {
   const [savedMsg, setSavedMsg] = useState(false);
+  const [offlineSavedMsg, setOfflineSavedMsg] = useState(false);
   const s = hud.settings;
 
   return (
@@ -71,6 +74,23 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
           <button onClick={onRestart} className="bronze-btn flex items-center justify-center gap-2 rounded-md py-2 text-xs font-bold uppercase">
             <RotateCcw className="h-3.5 w-3.5 text-[#f0c878]" /> Заново уровень
           </button>
+        </div>
+
+        <div className="mt-2.5">
+          <button
+            onClick={() => {
+              const ok = onExportOffline();
+              setOfflineSavedMsg(ok);
+              setTimeout(() => setOfflineSavedMsg(false), 3500);
+            }}
+            className="bronze-btn flex w-full items-center justify-center gap-2 rounded-md border-cyan-400/50 bg-cyan-950/35 py-2.5 text-xs font-bold uppercase tracking-wide text-cyan-100 hover:border-cyan-200"
+          >
+            <FileDown className="h-4 w-4 text-cyan-300" />
+            {offlineSavedMsg ? 'Оффлайн HTML скачан!' : 'Скачать игру + сохранение (.html)'}
+          </button>
+          <p className="mt-1.5 text-center text-[10px] leading-relaxed text-stone-400">
+            Один HTML-файл с игрой и текущим прогрессом. Перенесите его на другой компьютер и откройте в браузере оффлайн.
+          </p>
         </div>
 
         {/* Settings */}

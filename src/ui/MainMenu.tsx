@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Compass, Crown, Gamepad2, Lock, Play, RotateCcw, Skull, X } from 'lucide-react';
+import { BookOpen, Check, Compass, Crown, Gamepad2, Lock, Play, RotateCcw, Skull, X } from 'lucide-react';
 import type { DifficultyId, HudSnapshot } from '../game/types';
 import { DIFFICULTY_CONFIG, DIFFICULTY_ORDER } from '../game/difficulty';
 import { BONUS_LEVEL_META, LEVELS_META } from '../i18n/ru';
@@ -10,9 +10,10 @@ interface MainMenuProps {
   onNewGame: (id: DifficultyId) => void;
   onContinue: () => void;
   onSelectLevel: (idx: number, id: DifficultyId) => void;
+  onWatchIntro: () => void;
 }
 
-export const MainMenu: React.FC<MainMenuProps> = ({ hud, onSelectDifficulty, onNewGame, onContinue, onSelectLevel }) => {
+export const MainMenu: React.FC<MainMenuProps> = ({ hud, onSelectDifficulty, onNewGame, onContinue, onSelectLevel, onWatchIntro }) => {
   const [panel, setPanel] = useState<'none' | 'levels' | 'controls'>('none');
   const activeDiff = DIFFICULTY_CONFIG[hud.difficulty] ?? DIFFICULTY_CONFIG.normal;
   const savedDiff = hud.savedDifficulty ? DIFFICULTY_CONFIG[hud.savedDifficulty] : undefined;
@@ -150,6 +151,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({ hud, onSelectDifficulty, onN
                 <Gamepad2 className="h-4 w-4 text-[#f0c878]" />
                 Управление
               </button>
+              <button
+                onClick={onWatchIntro}
+                className="bronze-btn col-span-2 flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-bold uppercase tracking-wider"
+              >
+                <BookOpen className="h-4 w-4 text-[#f0c878]" />
+                Посмотреть вступление
+              </button>
             </div>
           </div>
         </div>
@@ -252,6 +260,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ hud, onSelectDifficulty, onN
                 ['1–9 / Колесо', 'Смена оружия (9 — бонусное)'],
                 ['R', 'Перезарядка арбалета / режим ПКМ посоха IV'],
                 ['Q, Z, X, C, V', 'Пояс зелий (5-й слот — стр. VII)'],
+                ['N', 'Использовать отдельную колбу маны'],
                 ['B / Tab', 'Книга, оружие и бестиарий'],
                 ['M / Esc', 'Мини-карта / Пауза'],
               ].map(([k, v]) => (

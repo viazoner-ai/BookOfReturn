@@ -16,21 +16,32 @@ import type {
   SavedReturnLevel,
   WeaponId,
 } from './types';
-import { BONUS_LEVEL_INDEX, ELEMENT_LABELS, getLevelMeta, LEVELS_META, PART_TEXT, PORTAL_UNSTABLE_MSG, POTION_TEXT, WEAPON_TEXT } from '../i18n/ru';
+import { BONUS_LEVEL_INDEX, JURASSIC_LEVEL_INDEX, ELEMENT_LABELS, getLevelMeta, LEVELS_META, PART_TEXT, PORTAL_UNSTABLE_MSG, POTION_TEXT, WEAPON_TEXT } from '../i18n/ru';
 import { GameRenderer } from './Renderer';
 import { PhysicsWorld } from './Physics';
 import { InputManager } from './Input';
 import { SoundEngine, type SfxKind } from './Audio';
 import { Player } from './Player';
-import { hasAnySave, loadGame, loadMetaProgress, loadSettings, recordBonusLevelUnlocked, recordGameCompletion, saveGame, saveSettings } from './Save';
+import { hasAnySave, loadGame, loadMetaProgress, loadSettings, recordArchmageClear, recordBonusLevelUnlocked, recordGameCompletion, saveGame, saveSettings } from './Save';
 import { findSafeSpawnNear, getDifficultyConfig, PORTAL_AMBUSHES } from './difficulty';
 import { buildLevel, type BuiltLevel } from '../levels';
 import { FxManager, Projectile, type ProjectileInit } from '../entities/Projectile';
 import { Pickup, type PickupInit } from '../entities/Pickup';
+import { Portal } from '../entities/Portal';
 import type { PuzzleNode } from '../entities/Lever';
 import type { CombatContext, DamageInfo, Enemy } from '../entities/Enemy';
 import { createEnemy, ENEMY_ARCHETYPES } from '../entities/enemies';
 import { evaluateWeaponUpgrades, hasWeaponAltAttack, resolveWeaponSpec, WEAPON_ORDER } from '../weapons';
+import { CHARGE_HOLD_SEC, getArchmageSuper } from '../weapons/archmageSupers';
+
+interface PortalDrop {
+  root: THREE.Group;
+  velocity: number;
+  age: number;
+  impactRadius: number;
+  damage: number;
+  landed: boolean;
+}
 
 interface WorldFloat {
   id: number;
@@ -64,7 +75,7 @@ export class Game {
   private bannerTimer = 0;
   private bannerPriority = 0;
   private bannerSeq = 1;
-  private meta: MetaProgress = { archmageUnlocked: false, bonusLevelUnlocked: false, completedEndings: [], completedDifficulties: [] };
+  private meta: MetaProgress = { archmageUnlocked: false, bonusLevelUnlocked: false, archmageClears: 0, completedEndings: [], completedDifficulties: [] };
   private newlyUnlockedArchmage = false;
   private returnFromBonus: SavedReturnLevel | null = null;
   private hitMarker: HudSnapshot['hitMarker'] = 'none';
@@ -83,6 +94,9 @@ export class Game {
   private minimapCanvas: HTMLCanvasElement | null = null;
   private savedLevelSnapshot: ReturnType<Player['toSaveData']> | null = null;
   private countedKills = new Set<string>();
+  private portalDrops: PortalDrop[] = [];
+  private chargeElapsed = 0;
+  private chargeFired = false;
 
   constructor(canvas: HTMLCanvasElement, onHud: (snap: HudSnapshot) => void) {
     this.onHud = onHud;
@@ -145,6 +159,8 @@ export class Game {
       }
     } else if (e.code === 'KeyM' && this.mode === 'playing') {
       this.updateSettings({ showMinimap: !this.settings.showMinimap });
+    } else if (e.code === 'KeyN' && this.mode === 'playing') {
+      this.useManaFlask();
     }
   };
 
@@ -208,6 +224,7 @@ export class Game {
 
   public startLevelSelect(levelIdx: number, difficulty?: DifficultyId): void {
     if (levelIdx === BONUS_LEVEL_INDEX && !this.meta.bonusLevelUnlocked) return;
+    if (levelIdx === JURASSIC_LEVEL_INDEX && this.meta.archmageClears < 1) return;
     this.audio.unlock();
     const diff = this.resolveAllowedDifficulty(difficulty);
     const cfg = getDifficultyConfig(diff);
@@ -269,6 +286,35 @@ export class Game {
     return ok;
   }
 
+  /** Downloads the fully bundled single-file game with this run embedded as its portable save. */
+  public exportOfflineHtml(): boolean {
+    try {
+      const auto = this.buildSaveData(this.levelIndex);
+      saveGame(auto, 'auto');
+      const bundle = { auto, manual: auto, meta: this.meta, settings: this.settings };
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(bundle))));
+      // Build HTML tag boundaries from fragments so this source can itself be inlined into a script.
+      const openScript = '<' + 'script>';
+      const closeScript = '<' + '/script>';
+      const bootstrap = `${openScript}const bytes=Uint8Array.from(atob('${encoded}'),c=>c.charCodeAt(0));window.__BOOK_RETURN_PORTABLE__=JSON.parse(new TextDecoder().decode(bytes));try{const p=window.__BOOK_RETURN_PORTABLE__;localStorage.setItem('book_of_return_save_v1_auto',JSON.stringify(p.auto));localStorage.setItem('book_of_return_save_v1_manual',JSON.stringify(p.manual));localStorage.setItem('book_of_return_meta_v1',JSON.stringify(p.meta));localStorage.setItem('book_of_return_settings_v1',JSON.stringify(p.settings));}catch(e){}${closeScript}`;
+      const page = `<!doctype html>\n${document.documentElement.outerHTML}`;
+      const closeBody = '<' + '/body>';
+      const bodyEnd = page.toLowerCase().lastIndexOf(closeBody);
+      const html = bodyEnd >= 0 ? `${page.slice(0, bodyEnd)}${bootstrap}${page.slice(bodyEnd)}` : `${page}${bootstrap}`;
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `BookOfReturn-Offline-Level-${this.levelIndex}.html`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      return true;
+    } catch (error) {
+      console.error('Offline HTML export failed', error);
+      return false;
+    }
+  }
+
   public updateSettings(patch: Partial<GameSettings>): void {
     this.settings = { ...this.settings, ...patch };
     saveSettings(this.settings);
@@ -282,6 +328,10 @@ export class Game {
     this.player.pages.add(8);
     const rec = recordGameCompletion(this.player.difficulty);
     this.meta = rec.meta;
+    if (this.player.difficulty === 'archmage') {
+      this.meta = recordArchmageClear();
+      this.showBanner(`Архимаг пройден! Открыт бонусный мир · следующий цикл сложности ×${Math.pow(2, Math.min(8, this.meta.archmageClears))}.`, 'gold', 5.5, 5);
+    }
     if (rec.newlyUnlocked) this.newlyUnlockedArchmage = true;
     this.audio.play('victory', 1.1);
     this.endingChoice = null;
@@ -301,6 +351,26 @@ export class Game {
 
   public selectWeapon(id: WeaponId): void {
     if (this.player.selectWeapon(id)) this.emitHud();
+  }
+
+  public useManaFlask(): void {
+    if (this.mode !== 'playing') return;
+    const p = this.player;
+    if (p.manaFlasks <= 0) {
+      this.showBanner('Нет колб маны в запасе', 'info', 1.4);
+      return;
+    }
+    if (p.mana >= p.maxMana - 1) {
+      this.showBanner('Мана уже почти полная', 'info', 1.4);
+      return;
+    }
+    p.manaFlasks--;
+    const restored = Math.min(p.maxMana - p.mana, Math.round(p.maxMana * 0.5));
+    p.mana += restored;
+    p.healFlash = Math.max(p.healFlash, 0.18);
+    this.audio.play('potion', 0.9);
+    this.showBanner(`Колба маны: +${restored} маны`, 'success', 1.7);
+    this.emitHud();
   }
 
   public usePotionSlot(slotIdx: number): void {
@@ -410,7 +480,7 @@ export class Game {
       spawnPack: (kind, positions, tag) => {
         if (!this.level) return;
         const cfg = getDifficultyConfig(this.player.difficulty);
-        const mult = Math.max(1, Math.round(cfg.enemyCountMult));
+        const mult = Math.max(1, Math.round(cfg.enemyCountMult * this.getArchmageCycleMultiplier()));
         const occupied = this.level.enemies.filter((e) => !e.dead).map((e) => e.pos.clone());
         const arch = ENEMY_ARCHETYPES[kind];
         for (let m = 0; m < mult; m++) {
@@ -432,7 +502,7 @@ export class Game {
             const e = createEnemy(kind, sp, tag);
             e.maxHp = 38;
             e.hp = 38;
-            e.applyDifficulty(cfg.enemyHpMult, cfg.enemySpeedMult);
+            e.applyDifficulty(cfg.enemyHpMult * this.getArchmageCycleMultiplier(), cfg.enemySpeedMult);
             e.state = 'chase';
             this.level.group.add(e.rig.root);
             this.level.enemies.push(e);
@@ -441,6 +511,19 @@ export class Game {
         }
       },
     });
+
+    // After the first Archmage clear, the Book's altar room reveals the Jurassic portal.
+    if (index === 8 && this.meta.archmageClears > 0 && !built.secretPortal) {
+      const portal = new Portal(new THREE.Vector3(8.7, 0, -34), Math.PI / 2, 1, 'void', 0.72);
+      portal.sync(1, 1, true);
+      built.group.add(portal.mesh);
+      built.secretPortal = {
+        portal,
+        targetLevel: JURASSIC_LEVEL_INDEX,
+        returnPos: new THREE.Vector3(0, 0, -34),
+        returnYaw: Math.PI / 2,
+      };
+    }
 
     this.level = built;
     this.renderer.scene.add(built.group);
@@ -509,14 +592,20 @@ export class Game {
     }
   }
 
+  private getArchmageCycleMultiplier(): number {
+    return this.player.difficulty === 'archmage' ? 2 ** Math.min(8, this.meta.archmageClears) : 1;
+  }
+
   private applyDifficultyToLevel(built: BuiltLevel): void {
     const cfg = getDifficultyConfig(this.player.difficulty);
+    const cycleMult = this.getArchmageCycleMultiplier();
+    const enemyCountMult = cfg.enemyCountMult * cycleMult;
     const baseRegulars = built.enemies.filter((e) => !e.isBoss);
     const occupied = built.enemies.map((e) => e.pos.clone());
 
     // Duplicate regular monsters on Archmage (enemyCountMult = 2) at validated nearby spots
-    if (cfg.enemyCountMult > 1) {
-      const extraCopies = Math.round(cfg.enemyCountMult) - 1;
+    if (enemyCountMult > 1) {
+      const extraCopies = Math.round(enemyCountMult) - 1;
       for (let i = 0; i < baseRegulars.length; i++) {
         const src = baseRegulars[i];
         const kind = src.kind as EnemyKind;
@@ -545,9 +634,9 @@ export class Game {
     // Scale HP & speed of all enemies and bosses
     for (const e of built.enemies) {
       if (e.isBoss) {
-        e.applyDifficulty(cfg.bossHpMult, Math.max(0.95, 1 + (cfg.enemySpeedMult - 1) * 0.6));
+        e.applyDifficulty(cfg.bossHpMult * cycleMult, Math.max(0.95, 1 + (cfg.enemySpeedMult - 1) * 0.6));
       } else {
-        e.applyDifficulty(cfg.enemyHpMult, cfg.enemySpeedMult);
+        e.applyDifficulty(cfg.enemyHpMult * cycleMult, cfg.enemySpeedMult);
       }
     }
   }
@@ -555,7 +644,7 @@ export class Game {
   private spawnPortalAmbush(baseKinds: EnemyKind[], anchorOverride?: [number, number, number]): number {
     if (!this.level || !this.level.portal || baseKinds.length === 0) return 0;
     const cfg = getDifficultyConfig(this.player.difficulty);
-    const mult = Math.max(1, Math.round(cfg.enemyCountMult));
+    const mult = Math.max(1, Math.round(cfg.enemyCountMult * this.getArchmageCycleMultiplier()));
     const kinds: EnemyKind[] = [];
     for (let m = 0; m < mult; m++) kinds.push(...baseKinds);
 
@@ -581,7 +670,7 @@ export class Game {
       });
       occupied.push(sp);
       const e = createEnemy(kind, sp, 'portal_ambush');
-      e.applyDifficulty(cfg.enemyHpMult, cfg.enemySpeedMult);
+      e.applyDifficulty(cfg.enemyHpMult * this.getArchmageCycleMultiplier(), cfg.enemySpeedMult);
       this.level.group.add(e.rig.root);
       this.level.enemies.push(e);
       this.fx.burst(sp.clone().add(new THREE.Vector3(0, 1.1, 0)), 0x67fff0, 14, 5.5, 1.5, 1.1);
@@ -785,14 +874,14 @@ export class Game {
       playerInvisible: this.player.statuses.invisibility > 0,
       cameraPos: this.renderer.camera.position,
       time: this.time,
-      enemyCountMult: getDifficultyConfig(this.player.difficulty).enemyCountMult,
+      enemyCountMult: getDifficultyConfig(this.player.difficulty).enemyCountMult * this.getArchmageCycleMultiplier(),
       enemies: this.level?.enemies,
       spawnProjectile: (init) => this.spawnProjectile(init),
       damagePlayer: (amt, opts) => this.damagePlayer(amt, opts),
       spawnEnemy: (kind, pos, tag) => {
         const cfg = getDifficultyConfig(this.player.difficulty);
         const e = createEnemy(kind, pos, tag);
-        e.applyDifficulty(cfg.enemyHpMult, cfg.enemySpeedMult);
+        e.applyDifficulty(cfg.enemyHpMult * this.getArchmageCycleMultiplier(), cfg.enemySpeedMult);
         this.level?.group.add(e.rig.root);
         this.level?.enemies.push(e);
         return e;
@@ -910,7 +999,7 @@ export class Game {
     if (this.mode !== 'playing') return;
     const cfg = getDifficultyConfig(this.player.difficulty);
     const diffMult = opts?.isEnv ? 1 : (opts?.fromBoss || opts?.attacker?.isBoss) ? cfg.bossDmgMult : cfg.enemyDmgMult;
-    let dmg = amount * diffMult;
+    let dmg = amount * diffMult * this.getArchmageCycleMultiplier();
     if (this.player.statuses.blocking) {
       dmg *= 1 - this.player.getBlockReduction();
       this.audio.play('block', 0.9);
@@ -1148,6 +1237,7 @@ export class Game {
       this.renderer.vmFlashLight.intensity = Math.max(this.renderer.vmFlashLight.intensity, 3.2 + Math.sin(this.time * 14) * 0.8);
     }
     if (p.statuses.stun <= 0) {
+      const charging = this.updateArchmageCharge(dt);
       const canAlt = hasWeaponAltAttack(p.activeWeapon, activeProg);
       // Fists II+: RMB press unleashes fire attack & ignites; holding RMB maintains fiery block!
       // Other weapons: RMB fires elemental alt-attack (hold works when pointer-locked; click works when unlocked).
@@ -1160,6 +1250,7 @@ export class Game {
         flyingBh.life = 0;
       }
       const wantAlt =
+        !charging &&
         !flyingBh &&
         canAlt &&
         (this.input.altJustPressed ||
@@ -1170,7 +1261,7 @@ export class Game {
             p.activeWeapon !== 'darkmatter'));
       if (wantAlt) {
         this.tryFire(true);
-      } else if ((this.input.fireDown || this.input.isDown('KeyF')) && !p.statuses.blocking) {
+      } else if (!charging && (this.input.fireDown || this.input.isDown('KeyF')) && !p.statuses.blocking) {
         this.tryFire(false);
       }
     }
@@ -1215,6 +1306,7 @@ export class Game {
     this.updateFireWaves(dt, ctx);
     this.updateTornadoes(dt, ctx);
     this.updateBlackHoles(dt, ctx);
+    this.updatePortalDrops(dt, ctx);
     this.updatePools(dt, ctx);
     const siphonTarget = p.getEyePos().addScaledVector(p.getForward(), 0.45).add(new THREE.Vector3(0, -0.25, 0));
     this.fx.update(
@@ -1260,6 +1352,184 @@ export class Game {
     const start = this.player.getEyePos().addScaledVector(dir, 0.8);
     this.physics.spawnStone(mesh, start, dir.multiplyScalar(11).add(new THREE.Vector3(0, 2.5, 0)), 0.28);
     this.audio.play('swing', 0.7);
+  }
+
+  private spawnPortalDrop(center: THREE.Vector3, ctx: CombatContext): void {
+    const root = new THREE.Group();
+    const pick = Math.floor(Math.random() * 4);
+    const material = (color: number, roughness = 0.7) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.12 });
+    const addBox = (x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), material(color));
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      root.add(mesh);
+    };
+    if (pick === 0) { // Piano, because interdimensional delivery is never quite right
+      addBox(0, 0, 0, 2.2, 0.72, 1.0, 0x17131a);
+      addBox(0, 0.4, -0.43, 1.85, 0.08, 0.12, 0xf8fafc);
+      for (let i = 0; i < 10; i++) addBox(-0.82 + i * 0.18, 0.47, -0.38, 0.08, 0.12, 0.12, 0x16131a);
+      for (const x of [-0.82, 0.82]) addBox(x, -0.56, 0.2, 0.16, 0.45, 0.16, 0x211a24);
+      root.userData.dropName = 'рояль';
+    } else if (pick === 1) { // Tiny toy car with four wheels
+      addBox(0, 0, 0, 2.4, 0.55, 1.2, 0xc62828);
+      addBox(0.05, 0.39, 0, 1.15, 0.45, 0.95, 0xef5350);
+      for (const x of [-0.78, 0.78]) for (const z of [-0.63, 0.63]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.16, 12), material(0x171717));
+        wheel.rotation.x = Math.PI / 2;
+        wheel.position.set(x, -0.27, z);
+        root.add(wheel);
+      }
+      root.userData.dropName = 'автомобиль';
+    } else if (pick === 2) { // Anvil
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 0.45, 8), material(0x59636c, 0.35));
+      base.position.y = -0.12;
+      root.add(base);
+      addBox(0, 0.22, 0, 1.8, 0.34, 0.8, 0x87939c);
+      addBox(0.55, 0.42, 0, 0.55, 0.18, 0.8, 0x87939c);
+      root.userData.dropName = 'наковальня';
+    } else { // Giant rubber duck
+      const duckMat = material(0xffd21f);
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.82, 16, 12), duckMat);
+      body.scale.set(1, 0.78, 1.1);
+      body.position.y = -0.08;
+      root.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.48, 16, 12), duckMat);
+      head.position.set(0.04, 0.72, -0.13);
+      root.add(head);
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.55, 8), material(0xf97316));
+      beak.rotation.x = Math.PI / 2;
+      beak.position.set(0.04, 0.67, -0.67);
+      root.add(beak);
+      root.userData.dropName = 'гигантская резиновая утка';
+    }
+    const floor = this.physics.getFloorHeight(center.x, center.y + 1, center.z, 0.5);
+    root.position.set(center.x, Math.max(center.y + 12, floor + 14), center.z);
+    root.rotation.y = Math.random() * Math.PI * 2;
+    this.renderer.scene.add(root);
+    this.portalDrops.push({ root, velocity: 0, age: 0, impactRadius: 4.2, damage: 120, landed: false });
+    this.fx.spawnVoidFlash(center.clone().add(new THREE.Vector3(0, 12, 0)), 0.3, 2.1, 0.55, 0xc084fc);
+    this.showBanner(`Из портала падает ${root.userData.dropName}!`, 'gold', 2.5);
+    this.audio.play('portal_shot', 1.0);
+    // Keep this callback parameter useful for future impact VFX/hooks.
+    void ctx;
+  }
+
+  private updatePortalDrops(dt: number, ctx: CombatContext): void {
+    for (let i = this.portalDrops.length - 1; i >= 0; i--) {
+      const drop = this.portalDrops[i];
+      drop.age += dt;
+      if (!drop.landed) {
+        drop.velocity += 30 * dt;
+        drop.root.position.y -= drop.velocity * dt;
+        drop.root.rotation.x += dt * 1.6;
+        drop.root.rotation.z += dt * 1.1;
+        const floor = this.physics.getFloorHeight(drop.root.position.x, drop.root.position.y, drop.root.position.z, 0.4);
+        if (floor > -40 && drop.root.position.y <= floor + 0.75) {
+          drop.root.position.y = floor + 0.75;
+          drop.landed = true;
+          drop.age = 0;
+          this.audio.play('explosion', 1.25);
+          this.renderer.addShake(0.48);
+          this.fx.burst(drop.root.position.clone(), 0xc084fc, 34, 10, 14, 1.4);
+          for (const enemy of this.level?.enemies ?? []) {
+            if (enemy.dead || enemy.hidden || !enemy.active) continue;
+            const dist = Math.hypot(enemy.pos.x - drop.root.position.x, enemy.pos.z - drop.root.position.z);
+            if (dist <= drop.impactRadius + enemy.radius) {
+              this.applyEnemyDamage(enemy, { amount: enemy.isBoss ? drop.damage : 9999, element: 'physical', fromAoe: true, hitPoint: enemy.getCenter(), knockForce: 12, knockDir: enemy.pos.clone().sub(drop.root.position).setY(0).normalize() }, ctx);
+            }
+          }
+        }
+      } else if (drop.age > 3.2) {
+        const fade = Math.max(0, 1 - (drop.age - 3.2) / 0.7);
+        drop.root.traverse((node) => {
+          if (node instanceof THREE.Mesh) {
+            node.material.transparent = true;
+            node.material.opacity = fade;
+          }
+        });
+        if (drop.age > 3.9) {
+          this.renderer.scene.remove(drop.root);
+          drop.root.traverse((node) => {
+            if (node instanceof THREE.Mesh) {
+              node.geometry.dispose();
+              node.material.dispose();
+            }
+          });
+          this.portalDrops.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  /** Returns true while a valid Archmage charge is being held, suppressing the ordinary shot. */
+  private updateArchmageCharge(dt: number): boolean {
+    const p = this.player;
+    if (p.difficulty !== 'archmage') {
+      this.chargeElapsed = 0;
+      this.chargeFired = false;
+      return false;
+    }
+    const button = this.input.fireDown ? 'lmb' : this.input.altDown ? 'rmb' : null;
+    const spec = button ? getArchmageSuper(p.activeWeapon, button) : undefined;
+    if (!spec) {
+      this.chargeElapsed = 0;
+      this.chargeFired = false;
+      return false;
+    }
+    this.chargeElapsed += dt;
+    if (this.chargeElapsed >= Math.max(CHARGE_HOLD_SEC, spec.holdSec) && !this.chargeFired) {
+      this.chargeFired = true;
+      if (p.mana < spec.manaCost) {
+        this.showBanner(`Недостаточно маны: нужно ${spec.manaCost}`, 'warn', 1.8);
+        return true;
+      }
+      p.mana -= spec.manaCost;
+      const forward = p.getForward();
+      const center = p.pos.clone().addScaledVector(forward, 8);
+      const radius = spec.kind === 'portal_banish' ? 5.5 : spec.kind === 'super_darkness' ? 8 : 6;
+      const ctx = this.makeCombatContext();
+      if (spec.kind === 'portal_sky_drop') {
+        this.spawnPortalDrop(center, ctx);
+        return true;
+      }
+      let hits = 0;
+      for (const enemy of this.level?.enemies ?? []) {
+        if (enemy.dead || enemy.hidden || !enemy.active) continue;
+        const dist = Math.hypot(enemy.pos.x - center.x, enemy.pos.z - center.z);
+        if (dist > radius + enemy.radius) continue;
+        if (spec.kind === 'portal_banish' || spec.kind === 'super_darkness') {
+          if (enemy.isBoss) {
+            this.applyEnemyDamage(enemy, { amount: 95, element: 'dark', weaponId: p.activeWeapon, fromAoe: true, hitPoint: enemy.getCenter() }, ctx);
+          } else {
+            this.applyEnemyDamage(enemy, { amount: 9999, element: 'dark', weaponId: p.activeWeapon, fromAoe: true, hitPoint: enemy.getCenter() }, ctx);
+          }
+        } else {
+          const element = spec.kind.includes('fire') ? 'fire'
+            : spec.kind.includes('ice') || spec.kind.includes('frost') ? 'ice'
+            : spec.kind.includes('acid') ? 'acid'
+            : spec.kind.includes('lightning') || spec.kind.includes('tornado') ? 'lightning'
+            : 'physical';
+          this.applyEnemyDamage(enemy, {
+            amount: spec.kind.includes('piercer') ? 105 : 58,
+            element,
+            weaponId: p.activeWeapon,
+            fromAoe: true,
+            hitPoint: enemy.getCenter(),
+            burnSec: element === 'fire' ? 3 : undefined,
+            poisonSec: element === 'acid' ? 4 : undefined,
+            freezeSec: element === 'ice' ? 2 : undefined,
+            stunSec: element === 'lightning' ? 1.2 : undefined,
+          }, ctx);
+        }
+        hits++;
+      }
+      this.fx.spawnVoidFlash(center, 0.6, radius, 0.65, spec.color);
+      this.audio.play(spec.kind.includes('fire') ? 'fireball' : spec.kind.includes('ice') ? 'ice' : spec.kind.includes('acid') ? 'acid' : spec.kind.includes('darkness') || spec.kind.includes('banish') ? 'portal_shot' : 'lightning', 1.15);
+      this.renderer.addShake(0.32);
+      this.showBanner(`${spec.nameRu} · −${spec.manaCost} маны${hits ? ` · целей: ${hits}` : ''}`, 'gold', 2.2);
+    }
+    return true;
   }
 
   private tryFire(altMode: boolean): void {
@@ -2079,7 +2349,28 @@ export class Game {
       const nx = t.pos.x + t.vel.x * dt;
       const nz = t.pos.z + t.vel.z * dt;
       if (this.physics.pointHitsSolid(nx, t.pos.y + 1.2, nz, 0.45)) {
-        t.vel.multiplyScalar(-0.5);
+        // A reverse-only response can trap a tornado oscillating against a wall
+        // (and make it look stationary). Try both lateral lanes, then a short
+        // forward step; only slow down if every route is blocked.
+        const speed = Math.max(4, t.vel.length());
+        const forward = t.vel.clone().setY(0).normalize();
+        const side = new THREE.Vector3(-forward.z, 0, forward.x);
+        const candidates = [
+          side.clone().multiplyScalar(speed),
+          side.clone().multiplyScalar(-speed),
+          forward.clone().multiplyScalar(speed * 0.7),
+        ];
+        const route = candidates.find((v) => !this.physics.pointHitsSolid(
+          t.pos.x + v.x * dt, t.pos.y + 1.2, t.pos.z + v.z * dt, 0.45
+        ));
+        if (route) {
+          t.vel.x += (route.x - t.vel.x) * Math.min(1, dt * 5);
+          t.vel.z += (route.z - t.vel.z) * Math.min(1, dt * 5);
+          t.pos.x += t.vel.x * dt;
+          t.pos.z += t.vel.z * dt;
+        } else {
+          t.vel.multiplyScalar(0.8);
+        }
       } else {
         t.pos.x = nx;
         t.pos.z = nz;
@@ -2524,13 +2815,16 @@ export class Game {
         this.audio.play('pickup');
         break;
       case 'mana':
-      case 'mana_flask':
         if (p.mana >= p.maxMana) return;
         p.mana = Math.min(p.maxMana, p.mana + pk.amount);
         this.audio.play('pickup');
-        if (pk.kind === 'mana_flask') {
-          this.showBanner(`Колба маны: +${pk.amount}`, 'info', 1.5);
-        }
+        this.showBanner(`Энергия маны: +${pk.amount}`, 'info', 1.5);
+        break;
+      case 'mana_flask':
+        if (p.manaFlasks >= 99) return;
+        p.manaFlasks++;
+        this.audio.play('pickup', 0.95);
+        this.showBanner(`Колба маны подобрана · запас: ${p.manaFlasks} · использовать [N]`, 'info', 2.0);
         break;
       case 'bolts': {
         const gained = p.addBolts(pk.amount);
@@ -2689,7 +2983,7 @@ export class Game {
         p.mana = p.maxMana;
         this.loadLevel(sec.targetLevel, true);
         const bMeta = getLevelMeta(sec.targetLevel);
-        this.showBanner(`Тайный мир: «${bMeta.name}»! Пробейтесь к реликвии Тьмы!`, 'gold', 5.5, 4);
+        this.showBanner(`Открыт тайный мир: «${bMeta.name}»!`, 'gold', 5.5, 4);
         return;
       }
     }
@@ -2896,6 +3190,7 @@ export class Game {
       maxHp: this.player.maxHp,
       mana: Math.floor(this.player.mana),
       maxMana: this.player.maxMana,
+      manaFlasks: this.player.manaFlasks,
       leversDone: this.seals.size,
       leversTotal: this.level?.requiredSeals ?? 0,
       hasLevelPage: this.player.pages.has(this.levelIndex),
@@ -2929,6 +3224,7 @@ export class Game {
       difficulty: this.player.difficulty,
       archmageUnlocked: this.meta.archmageUnlocked,
       bonusLevelUnlocked: this.meta.bonusLevelUnlocked,
+      archmageClears: this.meta.archmageClears,
       newlyUnlockedArchmage: this.newlyUnlockedArchmage,
       completedDifficulties: [...this.meta.completedDifficulties],
       hasSave: hasAnySave(),

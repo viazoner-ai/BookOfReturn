@@ -147,6 +147,7 @@ export const LEVELS_META: LevelMeta[] = [
 ];
 
 export const BONUS_LEVEL_INDEX = 9;
+export const JURASSIC_LEVEL_INDEX = 10;
 
 export const BONUS_LEVEL_META: LevelMeta = {
   index: BONUS_LEVEL_INDEX,
@@ -165,8 +166,26 @@ export const BONUS_LEVEL_META: LevelMeta = {
   isBonus: true,
 };
 
+export const JURASSIC_LEVEL_META: LevelMeta = {
+  index: JURASSIC_LEVEL_INDEX,
+  id: 'level10_jurassic',
+  name: 'Затерянная долина',
+  subtitle: 'Юрский период · гнездо Ящера-Матери',
+  biome: 'Бонусный уровень — доисторические джунгли',
+  realmRune: 'Юрский мир',
+  runeSymbol: 'ᛞ',
+  frescoHint: '«Там, где луна застыла над древней зеленью, мать выводка хранит своё гнездо».',
+  pageTitle: 'Знак Матриарха',
+  pageLore: 'Портал из комнаты Книги привёл Макса в долину, где время остановилось миллионы лет назад.',
+  puzzles: ['G'],
+  bossName: 'Ящер-Мать',
+  accentColor: '#8bd451',
+  isBonus: true,
+};
+
 export function getLevelMeta(index: number): LevelMeta {
   if (index === BONUS_LEVEL_INDEX) return BONUS_LEVEL_META;
+  if (index === JURASSIC_LEVEL_INDEX) return JURASSIC_LEVEL_META;
   return LEVELS_META[Math.max(0, Math.min(LEVELS_META.length - 1, index - 1))];
 }
 
@@ -511,6 +530,15 @@ export const BOSS_TEXT: Record<
     immune: 'Огонь (III фаза: меняется)',
     resist: 'Тьма',
     weak: 'Эфир, Святость',
+  },
+  lizard_mother: {
+    name: 'Ящер-Мать',
+    subtitle: 'Матриарх стаи из Затерянного мира',
+    hp: 550,
+    hint: 'Гигантский сталкер защищает выводок, быстро сокращает дистанцию и атакует когтями.',
+    immune: 'Нет',
+    resist: 'Физический',
+    weak: 'Огонь',
   },
 };
 

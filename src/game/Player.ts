@@ -47,6 +47,7 @@ export class Player {
   public maxHp = 100;
   public mana = 100;
   public maxMana = 100;
+  public manaFlasks = 0;
   public grounded = false;
   public coyoteTimer = 0;
   public surface: SurfaceType = 'stone';
@@ -109,6 +110,7 @@ export class Player {
     this.maxHp = 100;
     this.mana = 100;
     this.maxMana = 100;
+    this.manaFlasks = 0;
     this.pages.clear();
     this.weapons = createDefaultWeapons();
     this.activeWeapon = 'staff';
@@ -686,6 +688,7 @@ export class Player {
       maxHp: this.maxHp,
       mana: Math.round(this.mana),
       maxMana: this.maxMana,
+      manaFlasks: this.manaFlasks,
       pages: Array.from(this.pages).sort((a, b) => a - b),
       weapons: JSON.parse(JSON.stringify(this.weapons)),
       activeWeapon: this.activeWeapon,
@@ -709,6 +712,7 @@ export class Player {
     this.maxHp = d.maxHp || 100;
     this.mana = Math.min(d.maxMana || 100, d.mana ?? 100);
     this.maxMana = d.maxMana || 100;
+    this.manaFlasks = Math.max(0, Math.min(99, d.manaFlasks ?? 0));
     this.pages = new Set(d.pages ?? []);
     this.weapons = { ...createDefaultWeapons(), ...(d.weapons ?? {}) };
     this.activeWeapon = d.activeWeapon && this.weapons[d.activeWeapon]?.unlocked ? d.activeWeapon : 'fists';
