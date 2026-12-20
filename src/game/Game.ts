@@ -159,6 +159,8 @@ export class Game {
       }
     } else if (e.code === 'KeyM' && this.mode === 'playing') {
       this.updateSettings({ showMinimap: !this.settings.showMinimap });
+    } else if (e.code === 'KeyN' && this.mode === 'playing') {
+      this.useManaFlask();
     }
   };
 
@@ -320,6 +322,26 @@ export class Game {
 
   public selectWeapon(id: WeaponId): void {
     if (this.player.selectWeapon(id)) this.emitHud();
+  }
+
+  public useManaFlask(): void {
+    if (this.mode !== 'playing') return;
+    const p = this.player;
+    if (p.manaFlasks <= 0) {
+      this.showBanner('Нет колб маны в запасе', 'info', 1.4);
+      return;
+    }
+    if (p.mana >= p.maxMana - 1) {
+      this.showBanner('Мана уже почти полная', 'info', 1.4);
+      return;
+    }
+    p.manaFlasks--;
+    const restored = Math.min(p.maxMana - p.mana, Math.round(p.maxMana * 0.5));
+    p.mana += restored;
+    p.healFlash = Math.max(p.healFlash, 0.18);
+    this.audio.play('potion', 0.9);
+    this.showBanner(`Колба маны: +${restored} маны`, 'success', 1.7);
+    this.emitHud();
   }
 
   public usePotionSlot(slotIdx: number): void {
@@ -2764,13 +2786,16 @@ export class Game {
         this.audio.play('pickup');
         break;
       case 'mana':
-      case 'mana_flask':
         if (p.mana >= p.maxMana) return;
         p.mana = Math.min(p.maxMana, p.mana + pk.amount);
         this.audio.play('pickup');
-        if (pk.kind === 'mana_flask') {
-          this.showBanner(`Колба маны: +${pk.amount}`, 'info', 1.5);
-        }
+        this.showBanner(`Энергия маны: +${pk.amount}`, 'info', 1.5);
+        break;
+      case 'mana_flask':
+        if (p.manaFlasks >= 99) return;
+        p.manaFlasks++;
+        this.audio.play('pickup', 0.95);
+        this.showBanner(`Колба маны подобрана · запас: ${p.manaFlasks} · использовать [N]`, 'info', 2.0);
         break;
       case 'bolts': {
         const gained = p.addBolts(pk.amount);
@@ -3136,6 +3161,7 @@ export class Game {
       maxHp: this.player.maxHp,
       mana: Math.floor(this.player.mana),
       maxMana: this.player.maxMana,
+      manaFlasks: this.player.manaFlasks,
       leversDone: this.seals.size,
       leversTotal: this.level?.requiredSeals ?? 0,
       hasLevelPage: this.player.pages.has(this.levelIndex),

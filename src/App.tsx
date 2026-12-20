@@ -64,6 +64,7 @@ export function App() {
           onBindMinimap={bindMinimap}
           onSelectWeapon={(id) => g.selectWeapon(id)}
           onUsePotion={(idx) => g.usePotionSlot(idx)}
+          onUseManaFlask={() => g.useManaFlask()}
           onOpenBook={() => g.setMode('book')}
           onPause={() => g.setMode('paused')}
         />

@@ -231,6 +231,7 @@ export interface SaveData {
   maxHp: number;
   mana: number;
   maxMana: number;
+  manaFlasks?: number;
   pages: number[]; // 1..8
   weapons: Record<WeaponId, WeaponProgress>;
   activeWeapon: WeaponId;
@@ -259,6 +260,7 @@ export interface HudSnapshot {
   maxHp: number;
   mana: number;
   maxMana: number;
+  manaFlasks: number;
   leversDone: number;
   leversTotal: number;
   hasLevelPage: boolean;
