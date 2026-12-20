@@ -512,6 +512,15 @@ export const BOSS_TEXT: Record<
     resist: 'Тьма',
     weak: 'Эфир, Святость',
   },
+  lizard_mother: {
+    name: 'Ящер-Мать',
+    subtitle: 'Матриарх стаи из Затерянного мира',
+    hp: 550,
+    hint: 'Гигантский сталкер защищает выводок, быстро сокращает дистанцию и атакует когтями.',
+    immune: 'Нет',
+    resist: 'Физический',
+    weak: 'Огонь',
+  },
 };
 
 export const POTION_KEYS = ['Q', 'Z', 'X', 'C', 'V'];

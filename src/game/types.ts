@@ -51,7 +51,8 @@ export type BossKind =
   | 'zedek'
   | 'traductus'
   | 'menelkir'
-  | 'korax';
+  | 'korax'
+  | 'lizard_mother';
 
 export type GameMode =
   | 'menu'
