@@ -1,4 +1,4 @@
-const CACHE_NAME = 'book-of-return-v5';
+const CACHE_NAME = 'book-of-return-v6';
 const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {

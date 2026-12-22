@@ -40,7 +40,10 @@ export function App() {
   const g = gameRef.current;
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#0c0a09]">
+    <div
+      className="relative h-screen w-screen overflow-hidden bg-[#0c0a09]"
+      onPointerDownCapture={() => { if (g && hud?.mode === 'menu') g.enableAudio(); }}
+    >
       <canvas ref={canvasRef} className="block h-full w-full cursor-crosshair outline-none" />
 
       {hud && g && hud.mode === 'menu' && !showIntro && (

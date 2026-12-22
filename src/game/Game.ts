@@ -97,6 +97,7 @@ export class Game {
   private rafId = 0;
   private hudTimer = 0;
   private disposed = false;
+  private audioActivated = false;
   private onHud: (snap: HudSnapshot) => void;
   private minimapCanvas: HTMLCanvasElement | null = null;
   private savedLevelSnapshot: ReturnType<Player['toSaveData']> | null = null;
@@ -150,6 +151,24 @@ export class Game {
     this.minimapCanvas = canvas;
   }
 
+  public enableAudio(): void {
+    this.audioActivated = true;
+    this.audio.unlock();
+    this.updateMusicScene();
+  }
+
+  private updateMusicScene(): void {
+    if (!this.audioActivated) return;
+    if (this.mode === 'menu') {
+      this.audio.setMusicScene('menu');
+    } else if (this.mode === 'playing') {
+      const bossActive = this.level?.enemies.some((enemy) => enemy.isBoss && enemy.active && !enemy.dead) ?? false;
+      this.audio.setMusicScene(bossActive ? 'boss' : 'combat');
+    } else {
+      this.audio.setMusicScene('paused');
+    }
+  }
+
   private handleResize = (): void => {
     this.renderer.resize(window.innerWidth, window.innerHeight);
   };
@@ -168,13 +187,14 @@ export class Game {
       }
     } else if (e.code === 'KeyM' && this.mode === 'playing') {
       this.updateSettings({ showMinimap: !this.settings.showMinimap });
-    } else if (e.code === 'KeyC' && this.mode === 'playing') {
+    } else if (e.code === 'KeyC' && this.mode === 'playing' && !e.repeat) {
       this.useManaFlask();
     }
   };
 
   public setMode(next: GameMode): void {
     this.mode = next;
+    this.updateMusicScene();
     const playing = next === 'playing';
     this.input.setActive(playing);
     if (!playing) this.input.exitLock();
@@ -194,7 +214,7 @@ export class Game {
   }
 
   public startNewGame(difficulty?: DifficultyId): void {
-    this.audio.unlock();
+    this.enableAudio();
     const diff = this.resolveAllowedDifficulty(difficulty);
     const cfg = getDifficultyConfig(diff);
     this.player.resetForNewGame(diff);
@@ -212,7 +232,7 @@ export class Game {
   }
 
   public continueGame(slot: 'auto' | 'manual' = 'auto'): void {
-    this.audio.unlock();
+    this.enableAudio();
     const data = loadGame(slot) ?? loadGame(slot === 'auto' ? 'manual' : 'auto');
     if (!data) {
       this.startNewGame();
@@ -234,7 +254,7 @@ export class Game {
   public startLevelSelect(levelIdx: number, difficulty?: DifficultyId): void {
     if (levelIdx === BONUS_LEVEL_INDEX && !this.meta.bonusLevelUnlocked) return;
     if (levelIdx === JURASSIC_LEVEL_INDEX && this.meta.archmageClears < 1) return;
-    this.audio.unlock();
+    this.enableAudio();
     const diff = this.resolveAllowedDifficulty(difficulty);
     const cfg = getDifficultyConfig(diff);
     this.returnFromBonus = null;
@@ -250,7 +270,7 @@ export class Game {
   }
 
   public restartLevel(): void {
-    this.audio.unlock();
+    this.enableAudio();
     if (this.savedLevelSnapshot) {
       const deaths = this.player.stats.deaths;
       this.player.fromSaveData(this.savedLevelSnapshot);
@@ -269,7 +289,7 @@ export class Game {
   }
 
   public resume(): void {
-    this.audio.unlock();
+    this.enableAudio();
     this.setMode('playing');
     this.input.requestLock();
   }
@@ -933,7 +953,7 @@ export class Game {
         return e;
       },
       countEnemiesByTag: (tag) =>
-        this.level ? this.level.enemies.filter((e) => !e.dead && e.tag === tag).length : 0,
+        this.level ? this.level.enemies.filter((e) => !e.dead && !e.voidCaptured && e.tag === tag).length : 0,
       playSfx: (s: SfxKind, g?: number) => this.audio.play(s, g),
       showBanner: (t, tone) => this.showBanner(t, tone),
       openDoor: (id) => this.setDoor(id, true),
@@ -1046,6 +1066,7 @@ export class Game {
     const cfg = getDifficultyConfig(this.player.difficulty);
     const diffMult = opts?.isEnv ? 1 : (opts?.fromBoss || opts?.attacker?.isBoss) ? cfg.bossDmgMult : cfg.enemyDmgMult;
     let dmg = amount * diffMult * this.getArchmageCycleMultiplier();
+    if (dmg > 0) this.player.healthRegenDelay = 5;
     if (this.player.statuses.blocking) {
       dmg *= 1 - this.player.getBlockReduction();
       this.audio.play('block', 0.9);
@@ -1093,6 +1114,7 @@ export class Game {
 
     this.updateAmbient(dt);
     this.updateMagicRings(dt);
+    this.updateMusicScene();
 
     if (this.mode === 'menu' && this.level) {
       const c = this.level.menuOrbitCenter;
@@ -1551,6 +1573,55 @@ export class Game {
       const upgradeScale = 1 + Math.max(0, p.weapons[p.activeWeapon].stage - 1) * 0.18;
       const radius = (spec.kind === 'portal_banish' ? 5.5 : spec.kind === 'super_darkness' ? 8 : 6) * upgradeScale;
       const ctx = this.makeCombatContext();
+      if (spec.kind === 'fire_blast' && p.activeWeapon === 'fists') {
+        const eye = p.getEyePos();
+        const direction = p.getForward().normalize();
+        this.spawnProjectile({
+          fromPlayer: true,
+          pos: eye.clone().addScaledVector(direction, 0.8),
+          vel: direction.clone().multiplyScalar(17.5),
+          damage: 88 * upgradeScale,
+          element: 'fire',
+          color: 0xff5a1f,
+          radius: 0.82,
+          life: 2.8,
+          aoeRadius: 4.4,
+          burnSec: 4.5,
+          firePool: true,
+          isFireOrb: true,
+          weaponId: 'fists',
+        });
+        this.fx.spawnVoidFlash(eye.clone().addScaledVector(direction, 1.2), 0.25, 1.55, 0.36, 0xffb347);
+        this.audio.play('fireball', 1.35);
+        this.renderer.addShake(0.2);
+        this.showBanner(`${spec.nameRu} · огненный сгусток · −${spec.manaCost} маны`, 'gold', 2.0);
+        return true;
+      }
+      if (spec.kind === 'chain_lightning' && p.activeWeapon === 'staff') {
+        const eye = p.getEyePos();
+        const direction = p.getForward().normalize();
+        this.spawnProjectile({
+          fromPlayer: true,
+          pos: eye.clone().addScaledVector(direction, 0.75),
+          vel: direction.clone().multiplyScalar(22),
+          damage: 72 * upgradeScale,
+          element: 'lightning',
+          color: 0x77eaff,
+          radius: 0.78,
+          life: 2.6,
+          aoeRadius: 3.4,
+          chainOnHit: true,
+          stunSec: 0.85,
+          isEnergyOrb: true,
+          weaponId: 'staff',
+          isStaffKill: true,
+        });
+        this.fx.spawnVoidFlash(eye.clone().addScaledVector(direction, 1.2), 0.22, 1.45, 0.34, 0xc7fbff);
+        this.audio.play('lightning', 1.35);
+        this.renderer.addShake(0.22);
+        this.showBanner(`${spec.nameRu} · сгусток эфира · −${spec.manaCost} маны`, 'gold', 2.0);
+        return true;
+      }
       const floorY = this.physics.getFloorHeight(center.x, center.y, center.z, 0.5);
       const groundCenter = center.clone();
       if (floorY > -40) groundCenter.y = floorY + 0.08;
@@ -2192,9 +2263,11 @@ export class Game {
         }
       }
       pr.mesh.position.copy(pr.pos);
-      if (pr.isIceOrb || pr.isDarkOrb || pr.isBlackHoleOrb) {
-        pr.mesh.rotation.x += dt * (pr.isBlackHoleOrb ? 8 : 5);
-        pr.mesh.rotation.y += dt * (pr.isBlackHoleOrb ? 10 : 6);
+      if (pr.isIceOrb || pr.isDarkOrb || pr.isBlackHoleOrb || pr.isEnergyOrb || pr.isFireOrb) {
+        pr.mesh.rotation.x += dt * (pr.isBlackHoleOrb ? 8 : pr.isEnergyOrb ? 11 : 5);
+        pr.mesh.rotation.y += dt * (pr.isBlackHoleOrb ? 10 : pr.isEnergyOrb ? 14 : pr.isFireOrb ? 9 : 6);
+        if (pr.isEnergyOrb && Math.random() < 0.85) this.fx.burst(pr.pos, 0x9cf4ff, 1, 2.5, 0, 0.22);
+        if (pr.isFireOrb && Math.random() < 0.8) this.fx.burst(pr.pos, Math.random() < 0.5 ? 0xff7b18 : 0xffd35b, 1, 2.8, 0, 0.25);
         if ((pr.isDarkOrb || pr.isBlackHoleOrb) && Math.random() < 0.55) {
           this.fx.burst(pr.pos, pr.isBlackHoleOrb ? 0xd946ef : 0x9333ea, 1, 1.8, 0, 0.55);
         }
@@ -2251,7 +2324,9 @@ export class Game {
               for (const other of lvl.enemies) {
                 if (other === hitEnemy || other.dead || other.hidden || !other.active) continue;
                 if (other.getCenter().distanceTo(from) <= 9.5) {
-                  this.fx.spawnBeam(from, other.getCenter(), 0x70e4ff);
+                  this.fx.spawnBeam(from, other.getCenter(), 0x9ef4ff);
+                  this.fx.burst(other.getCenter(), 0xffffff, 6, 4.2, 0, 0.32);
+                  this.audio.play('lightning', 0.8);
                   this.applyEnemyDamage(other, {
                     amount: pr.damage * 0.6,
                     element: 'lightning',

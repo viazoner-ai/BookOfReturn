@@ -48,6 +48,7 @@ export class Player {
   public mana = 100;
   public maxMana = 100;
   public manaFlasks = 0;
+  public healthRegenDelay = 0;
   public grounded = false;
   public coyoteTimer = 0;
   public surface: SurfaceType = 'stone';
@@ -111,6 +112,7 @@ export class Player {
     this.mana = 100;
     this.maxMana = 100;
     this.manaFlasks = 0;
+    this.healthRegenDelay = 0;
     this.pages.clear();
     this.weapons = createDefaultWeapons();
     this.activeWeapon = 'staff';
@@ -450,6 +452,16 @@ export class Player {
     this.mana = Math.min(this.maxMana, this.mana + regenRate * dt);
 
     const s = this.statuses;
+    this.healthRegenDelay = Math.max(0, this.healthRegenDelay - dt);
+    const resting = this.grounded && Math.hypot(this.vel.x, this.vel.z) < 0.28;
+    if (
+      this.healthRegenDelay <= 0 && resting && this.hp < this.maxHp &&
+      s.poison <= 0 && s.burn <= 0 && s.stun <= 0 && this.surface !== 'poison' && this.surface !== 'lava'
+    ) {
+      const before = Math.floor(this.hp);
+      this.hp = Math.min(this.maxHp, this.hp + 0.5 * dt); // slow recovery: 1 HP every 2 seconds at rest
+      if (Math.floor(this.hp) > before) this.healFlash = Math.max(this.healFlash, 0.12);
+    }
     s.poison = Math.max(0, s.poison - dt);
     s.burn = Math.max(0, s.burn - dt);
     s.slow = Math.max(0, s.slow - dt);

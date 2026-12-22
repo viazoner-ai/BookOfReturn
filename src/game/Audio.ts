@@ -52,8 +52,12 @@ export class SoundEngine {
   private ambientOscA: OscillatorNode | null = null;
   private ambientOscB: OscillatorNode | null = null;
   private ambientFilter: BiquadFilterNode | null = null;
-  private musicTimer: number | null = null;
-  private musicStep = 0;
+  private musicPlayers: Partial<Record<'menu' | 'combat' | 'boss', HTMLAudioElement>> = {};
+  private musicScene: 'menu' | 'combat' | 'boss' | 'paused' | null = null;
+  private activeMusic: HTMLAudioElement | null = null;
+  private outgoingMusic: HTMLAudioElement | null = null;
+  private musicFadeProgress = 1;
+  private musicFadeTimer: number | null = null;
   private musicRootHz = 55;
   private volume = 0.65;
   private muted = false;
@@ -71,7 +75,6 @@ export class SoundEngine {
         this.master.connect(this.ctx.destination);
         this.createNoiseBuffer();
         this.setupAmbient();
-        this.startMusicTheme();
       } catch {
         this.ctx = nullBed();
       }
@@ -87,6 +90,52 @@ export class SoundEngine {
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.04);
     }
+    this.updateMusicVolume();
+  }
+
+  private ensureMusicPlayers(): void {
+    if (typeof window === 'undefined' || this.musicPlayers.menu) return;
+    const sources = {
+      menu: './music/The Way Home.mp3',
+      combat: './music/Blade of the Dawn.mp3',
+      boss: './music/The Shadow\'s Final Stand.mp3',
+    } as const;
+    for (const [scene, src] of Object.entries(sources) as [keyof typeof sources, string][]) {
+      const player = new window.Audio(new URL(src, document.baseURI).toString());
+      player.loop = true;
+      player.preload = 'auto';
+      player.volume = 0;
+      this.musicPlayers[scene] = player;
+    }
+  }
+
+  public setMusicScene(scene: 'menu' | 'combat' | 'boss' | 'paused'): void {
+    this.ensureMusicPlayers();
+    if (this.musicScene === scene && (scene === 'paused' || this.activeMusic)) return;
+    if (this.musicFadeTimer !== null) window.clearInterval(this.musicFadeTimer);
+    this.musicFadeTimer = null;
+    this.outgoingMusic = this.activeMusic;
+    this.activeMusic = scene === 'paused' ? null : this.musicPlayers[scene] ?? null;
+    this.musicScene = scene;
+    this.musicFadeProgress = 0;
+    if (this.activeMusic) this.activeMusic.play().catch(() => {});
+    this.updateMusicVolume();
+    this.musicFadeTimer = window.setInterval(() => {
+      this.musicFadeProgress = Math.min(1, this.musicFadeProgress + 0.05);
+      this.updateMusicVolume();
+      if (this.musicFadeProgress >= 1) {
+        if (this.musicFadeTimer !== null) window.clearInterval(this.musicFadeTimer);
+        this.musicFadeTimer = null;
+        this.outgoingMusic?.pause();
+        this.outgoingMusic = null;
+      }
+    }, 50);
+  }
+
+  private updateMusicVolume(): void {
+    const base = this.muted ? 0 : this.volume * 0.42;
+    if (this.activeMusic) this.activeMusic.volume = base * this.musicFadeProgress;
+    if (this.outgoingMusic) this.outgoingMusic.volume = base * (1 - this.musicFadeProgress);
   }
 
   private createNoiseBuffer(): void {
@@ -123,39 +172,16 @@ export class SoundEngine {
     this.ambientOscB.start();
   }
 
-  private startMusicTheme(): void {
-    if (!this.ctx || this.musicTimer !== null) return;
-    const motif = [12, 19, 17, 22, 19, 15, 17, 12, 10, 15, 19, 22, 24, 22, 19, 15];
-    const tick = () => {
-      if (!this.ctx || this.ctx.state === 'closed') {
-        this.musicTimer = null;
-        return;
-      }
-      if (!this.muted && this.ctx.state === 'running') {
-        const semitones = motif[this.musicStep % motif.length];
-        const hz = this.musicRootHz * 2 ** (semitones / 12);
-        // Broad, warm layered notes are intentionally louder than the old faint sine beeps.
-        this.tone(hz, hz * 0.997, 1.25, 'triangle', 0.085);
-        this.tone(hz * 0.5, hz * 0.501, 1.6, 'sine', 0.035);
-        if (this.musicStep % 4 === 0) {
-          const chordHz = this.musicRootHz * 2 ** ([12, 15, 19, 17][Math.floor(this.musicStep / 4) % 4] / 12);
-          this.tone(chordHz, chordHz * 0.999, 2.25, 'triangle', 0.06);
-          this.tone(chordHz * 1.5, chordHz * 1.502, 1.9, 'sine', 0.027);
-          this.tone(this.musicRootHz, this.musicRootHz * 0.99, 1.8, 'sine', 0.04);
-        }
-        if (this.musicStep % 8 === 4) {
-          this.noise(0.22, 180, 'lowpass', 0.018, 0.7, 75);
-        }
-      }
-      this.musicStep++;
-      this.musicTimer = window.setTimeout(tick, 760);
-    };
-    this.musicTimer = window.setTimeout(tick, 600);
-  }
-
   public dispose(): void {
-    if (this.musicTimer !== null) window.clearTimeout(this.musicTimer);
-    this.musicTimer = null;
+    if (this.musicFadeTimer !== null) window.clearInterval(this.musicFadeTimer);
+    this.musicFadeTimer = null;
+    for (const player of Object.values(this.musicPlayers)) {
+      player?.pause();
+      if (player) player.src = '';
+    }
+    this.musicPlayers = {};
+    this.activeMusic = null;
+    this.outgoingMusic = null;
     try { this.ambientOscA?.stop(); } catch { /* already stopped */ }
     try { this.ambientOscB?.stop(); } catch { /* already stopped */ }
     this.ctx?.close().catch(() => {});

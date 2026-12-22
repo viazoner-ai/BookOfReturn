@@ -35,6 +35,7 @@ export interface ProjectileInit {
   isWave?: boolean;
   isIceOrb?: boolean;
   isEnergyOrb?: boolean;
+  isFireOrb?: boolean;
   isDarkOrb?: boolean;
   isBlackHoleOrb?: boolean;
   lifestealPct?: number;
@@ -77,6 +78,8 @@ export class Projectile {
   public isSpirit: boolean;
   public isWave: boolean;
   public isIceOrb: boolean;
+  public isEnergyOrb: boolean;
+  public isFireOrb: boolean;
   public isDarkOrb: boolean;
   public isBlackHoleOrb: boolean;
   public lifestealPct: number;
@@ -119,6 +122,8 @@ export class Projectile {
     this.isSpirit = Boolean(init.isSpirit);
     this.isWave = Boolean(init.isWave);
     this.isIceOrb = Boolean(init.isIceOrb);
+    this.isEnergyOrb = Boolean(init.isEnergyOrb);
+    this.isFireOrb = Boolean(init.isFireOrb);
     this.isDarkOrb = Boolean(init.isDarkOrb);
     this.isBlackHoleOrb = Boolean(init.isBlackHoleOrb);
     this.lifestealPct = init.lifestealPct ?? 0;
@@ -189,14 +194,33 @@ export class Projectile {
       );
       g.add(core, halo, rim);
       this.mesh = g;
+    } else if (init.isFireOrb) {
+      const g = new THREE.Group();
+      const core = new THREE.Mesh(new THREE.IcosahedronGeometry(this.radius * 0.78, 1), new THREE.MeshBasicMaterial({ color: 0xffee9b }));
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(this.radius * 1.2, 12, 10), new THREE.MeshBasicMaterial({ color: init.color, transparent: true, opacity: 0.42, depthWrite: false }));
+      g.add(core, shell);
+      for (let i = 0; i < 7; i++) {
+        const tongue = new THREE.Mesh(
+          new THREE.ConeGeometry(this.radius * (0.16 + Math.random() * 0.1), this.radius * (0.9 + Math.random() * 0.7), 5),
+          new THREE.MeshBasicMaterial({ color: i % 2 ? 0xff7b18 : 0xffd35b, transparent: true, opacity: 0.84 })
+        );
+        const angle = (i / 7) * Math.PI * 2;
+        tongue.position.set(Math.cos(angle) * this.radius * 0.72, Math.sin(angle) * this.radius * 0.72, (Math.random() - 0.5) * this.radius * 0.9);
+        tongue.rotation.z = -angle + Math.PI / 2;
+        g.add(tongue);
+      }
+      g.add(new THREE.PointLight(0xff7626, 5.5, 10, 2));
+      this.mesh = g;
     } else if (init.isEnergyOrb) {
       const g = new THREE.Group();
-      const core = new THREE.Mesh(new THREE.OctahedronGeometry(this.radius, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(this.radius, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }));
       const halo = new THREE.Mesh(
-        new THREE.SphereGeometry(this.radius * 1.6, 8, 8),
-        new THREE.MeshBasicMaterial({ color: init.color, transparent: true, opacity: 0.55 })
+        new THREE.SphereGeometry(this.radius * 1.7, 12, 10),
+        new THREE.MeshBasicMaterial({ color: init.color, transparent: true, opacity: 0.5, depthWrite: false })
       );
-      g.add(core, halo);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(this.radius * 1.8, this.radius * 0.07, 8, 28), new THREE.MeshBasicMaterial({ color: 0xd8fbff, transparent: true, opacity: 0.8 }));
+      ring.rotation.x = Math.PI / 2;
+      g.add(core, halo, ring, new THREE.PointLight(0x73eaff, 7, 15, 2));
       this.mesh = g;
     } else if (init.isBolt) {
       const g = new THREE.Group();
