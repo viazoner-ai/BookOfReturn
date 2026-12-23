@@ -6,8 +6,9 @@ import { LevelBuilder, type BuiltLevel, type LevelCallbacks } from './LevelBuild
 export function buildLevel10(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLevel {
   const b = new LevelBuilder(physics, cb);
   b.isBonus = true;
-  b.spawnPos.set(0, 0.1, 23);
-  b.spawnYaw = Math.PI;
+  // Keep the arrival point clear of the return portal so it cannot fill the view or trap the player.
+  b.spawnPos.set(0, 0.1, 15);
+  b.spawnYaw = 0;
   b.initialObjective = 'Исследуйте затерянную долину. Найдите Ящера-Мать и одолейте её, чтобы открыть портал домой.';
 
   // Broad jungle arena with a stepped Maya ruin at its heart.

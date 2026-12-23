@@ -6,8 +6,9 @@ import { LevelBuilder, type BuiltLevel, type LevelCallbacks } from './LevelBuild
 export function buildLevel11(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLevel {
   const b = new LevelBuilder(physics, cb);
   b.isBonus = true;
-  b.spawnPos.set(0, 0.1, 23);
-  b.spawnYaw = Math.PI;
+  // Leave space between the arrival point and the dormant portal back to the Book chamber.
+  b.spawnPos.set(0, 0.1, 15);
+  b.spawnYaw = 0;
   b.initialObjective = 'Переживите вечную стужу, победите обоих братьев-йети и заберите ледяной артефакт.';
 
   b.room(0, 0, 0, 62, 62, 12, 'ice_floor', 'ice_wall', {

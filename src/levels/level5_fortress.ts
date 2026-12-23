@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PhysicsWorld } from '../game/Physics';
 import { LevelBuilder, type BuiltLevel, type LevelCallbacks } from './LevelBuilder';
 import { IronLich } from '../entities/bosses';
+import { textures } from '../assets/procedural/textures';
 
 /**
  * Уровень 5. «Крепость Чёрного Рыцаря» (экстерьер + интерьер)
@@ -16,6 +17,15 @@ export function buildLevel5(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLev
   b.spawnPos.set(0, 0.1, 25);
   b.spawnYaw = 0;
   b.initialObjective = 'Проникните в крепость, активируйте 2 рычага и найдите Страницу V';
+
+  // Textured visual bed beneath the disconnected fortress platforms: makes the drop read as a deep ravine, not gray void.
+  const ravineBed = new THREE.Mesh(
+    new THREE.BoxGeometry(92, 0.35, 156),
+    textures.getMaterial('dungeon_floor', 18, 30),
+  );
+  ravineBed.position.set(0, -22, -29);
+  ravineBed.receiveShadow = true;
+  b.group.add(ravineBed);
 
   // === EXTERIOR APPROACH & MOAT ===
   b.floor(0, 0, 23, 32, 14, 'castle_floor', 'stone');

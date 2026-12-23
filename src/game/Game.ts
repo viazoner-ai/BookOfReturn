@@ -1298,10 +1298,13 @@ export class Game {
     const mv = this.physics.moveCylinder(p.pos, p.vel, p.radius, p.height, dt, 0.58, false);
     p.grounded = mv.grounded;
 
-    // Safety net if ever below world
-    if (p.pos.y < -25) {
+    // Safety net for gaps and unguarded ledges: falling actors are returned before they disappear into the ravine.
+    if (p.pos.y < -12) {
       p.pos.copy(lvl.spawnPos);
       p.vel.set(0, 0, 0);
+      p.grounded = false;
+      this.damagePlayer(18, { fromBoss: false });
+      this.showBanner('Вы сорвались с уступа — вас вернуло к началу уровня.', 'warn', 2.8);
     }
 
     const q = this.physics.querySurface(p.pos.x, p.pos.y, p.pos.z, mv.surface);
@@ -1419,6 +1422,12 @@ export class Game {
     for (const e of lvl.enemies) {
       if (!e.dead && !e.isBoss && e.pos.distanceTo(p.pos) < 22) {
         p.discoveredEnemies.add(e.kind as EnemyKind);
+      }
+      if (!e.dead && e.pos.y < -12) {
+        e.pos.copy(e.homePos);
+        e.vel.set(0, 0, 0);
+        e.rig.root.position.copy(e.pos);
+        e.state = 'chase';
       }
       e.update(dt, ctx);
     }
