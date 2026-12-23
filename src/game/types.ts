@@ -52,7 +52,8 @@ export type BossKind =
   | 'traductus'
   | 'menelkir'
   | 'korax'
-  | 'lizard_mother';
+  | 'lizard_mother'
+  | 'frost_twins';
 
 export type GameMode =
   | 'menu'
@@ -216,6 +217,7 @@ export interface MinimapRect {
 export interface GameSettings {
   sensitivity: number;
   volume: number;
+  musicVolume: number;
   muted: boolean;
   bloom: boolean;
   showMinimap: boolean;

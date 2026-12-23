@@ -99,7 +99,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ hud, onSelectDifficulty, onN
                     )}
                     {id === 'archmage' && (
                       <span className="mt-1 text-[8px] uppercase tracking-wider opacity-80">
-                        {locked ? 'Закрыто' : 'Бонус ×2'}
+                        {locked ? 'Закрыто' : `Круги: ${hud.archmageClears} · Бонус ×2`}
                       </span>
                     )}
                   </button>
@@ -298,7 +298,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ hud, onSelectDifficulty, onN
               </button>
             </div>
             <div className="flex items-center justify-between gap-4">
-              <span className="text-sm text-[#e5d6b8]">Громкость эффектов и музыки</span>
+              <span className="text-sm text-[#e5d6b8]">Громкость эффектов</span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => onUpdateSettings({ muted: !hud.settings.muted })}
@@ -321,6 +321,22 @@ export const MainMenu: React.FC<MainMenuProps> = ({ hud, onSelectDifficulty, onN
                 <span className="w-9 text-right text-xs tabular-nums text-stone-300">{Math.round(hud.settings.volume * 100)}%</span>
               </div>
             </div>
+            <label className="mt-3 flex items-center justify-between gap-4">
+              <span className="text-sm text-[#e5d6b8]">Громкость музыки</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={hud.settings.musicVolume}
+                  onChange={(e) => onUpdateSettings({ musicVolume: Number(e.target.value) })}
+                  className="w-32 accent-[#c79a52]"
+                  aria-label="Громкость музыки"
+                />
+                <span className="w-9 text-right text-xs tabular-nums text-stone-300">{Math.round(hud.settings.musicVolume * 100)}%</span>
+              </div>
+            </label>
             <button
               onClick={onPlaySoundPreview}
               className="bronze-btn mt-4 flex w-full items-center justify-center gap-2 rounded py-2 text-xs font-bold uppercase"

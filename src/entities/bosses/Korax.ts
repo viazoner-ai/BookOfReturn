@@ -7,6 +7,8 @@ import { Enemy, type CombatContext, type DamageInfo, type DamageResult } from '.
 export class Korax extends Enemy {
   public phase: 1 | 2 | 3 = 1;
   public waveIndex = 0; // 0, 1, 2
+  private phase2Elapsed = 0;
+  private static readonly PHASE2_MAX_SECONDS = 180;
   private arenaCenter: THREE.Vector3;
   private tpPoints: THREE.Vector3[];
   private shotTimer = 1.65;
@@ -70,7 +72,7 @@ export class Korax extends Enemy {
         this.phase === 1
           ? 'Фаза I · Шестиствольный залп'
           : this.phase === 2
-          ? `Фаза II · Волна призыва ${this.waveIndex}/2`
+          ? `Фаза II · Волна ${this.waveIndex}/2 · возврат через ${Math.ceil(Korax.PHASE2_MAX_SECONDS - this.phase2Elapsed)}с`
           : 'Фаза III · Ярость всех стихий',
     };
   }
@@ -89,6 +91,7 @@ export class Korax extends Enemy {
 
   private enterPhase2(ctx: CombatContext): void {
     this.phase = 2;
+    this.phase2Elapsed = 0;
     this.waveIndex = 1;
     this.hidden = true;
     this.rig.root.visible = false;
@@ -132,6 +135,24 @@ export class Korax extends Enemy {
     });
   }
 
+  private returnToPhase3(ctx: CombatContext, forcedByTimeout = false): void {
+    this.phase = 3;
+    this.hidden = false;
+    this.rig.root.visible = true;
+    this.pos.copy(this.tpPoints[0]);
+    this.rig.root.position.copy(this.pos);
+    this.wardCycle = 1; // starts Phase 3 immune to Ice, then cycles
+    this.setElementalWard(this.wardCycle);
+    ctx.fx.burst(this.getCenter(), 0xff5500, 32, 9, 0, 1.5);
+    ctx.playSfx('boss_roar', 1.2);
+    ctx.showBanner(
+      forcedByTimeout
+        ? 'Коракс вернулся! Время призыва истекло — оставшиеся слуги больше не сдерживают его!'
+        : 'Фаза III! Коракс вернулся и меняет стихийный барьер!',
+      'danger'
+    );
+  }
+
   public override update(dt: number, ctx: CombatContext): void {
     if (this.dead) {
       this.updateDeathAnim(dt, ctx.time);
@@ -140,6 +161,12 @@ export class Korax extends Enemy {
     if (!this.active) return;
 
     if (this.phase === 2) {
+      this.phase2Elapsed += dt;
+      if (this.phase2Elapsed >= Korax.PHASE2_MAX_SECONDS) {
+        // Safety fallback: a lost, unreachable, or otherwise stuck summon can never soft-lock the finale.
+        this.returnToPhase3(ctx, true);
+        return;
+      }
       const alive = ctx.countEnemiesByTag('korax_wave');
       if (alive === 0) {
         if (this.waveIndex === 1) {
@@ -148,15 +175,7 @@ export class Korax extends Enemy {
           ctx.showBanner('Волна 2/2! Уничтожьте всех, чтобы вернуть Коракса!', 'danger');
           this.spawnWave(ctx, ['ophidian', 'chaos_serpent', 'revenant', 'banshee', 'dark_bishop', 'wendigo']);
         } else {
-          this.phase = 3;
-          this.hidden = false;
-          this.rig.root.visible = true;
-          this.pos.copy(this.tpPoints[0]);
-          this.wardCycle = 1; // starts Phase 3 immune to Ice, then cycles
-          this.setElementalWard(this.wardCycle);
-          ctx.fx.burst(this.getCenter(), 0xff5500, 32, 9, 0, 1.5);
-          ctx.playSfx('boss_roar', 1.2);
-          ctx.showBanner('Фаза III! Коракс вернулся и меняет стихийный барьер!', 'danger');
+          this.returnToPhase3(ctx);
         }
       }
       return;

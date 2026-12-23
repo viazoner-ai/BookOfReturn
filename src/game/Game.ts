@@ -16,8 +16,9 @@ import type {
   SavedReturnLevel,
   WeaponId,
 } from './types';
-import { BONUS_LEVEL_INDEX, JURASSIC_LEVEL_INDEX, ELEMENT_LABELS, getLevelMeta, LEVELS_META, PART_TEXT, PORTAL_UNSTABLE_MSG, POTION_TEXT, WEAPON_TEXT } from '../i18n/ru';
+import { BONUS_LEVEL_INDEX, JURASSIC_LEVEL_INDEX, YETI_LEVEL_INDEX, ELEMENT_LABELS, getLevelMeta, LEVELS_META, PART_TEXT, PORTAL_UNSTABLE_MSG, POTION_TEXT, WEAPON_TEXT } from '../i18n/ru';
 import { GameRenderer } from './Renderer';
+import { textures } from '../assets/procedural/textures';
 import { PhysicsWorld } from './Physics';
 import { InputManager } from './Input';
 import { SoundEngine, type SfxKind } from './Audio';
@@ -112,7 +113,7 @@ export class Game {
     this.onHud = onHud;
     this.settings = loadSettings();
     this.renderer = new GameRenderer(canvas, this.settings.fov, this.settings.bloom);
-    this.audio.setVolume(this.settings.volume, this.settings.muted);
+    this.audio.setVolume(this.settings.volume, this.settings.muted, this.settings.musicVolume);
     this.fx = new FxManager(this.renderer.scene);
     this.renderer.scene.add(this.projGroup);
     this.renderer.vmScene.add(this.player.vmRoot);
@@ -253,7 +254,7 @@ export class Game {
 
   public startLevelSelect(levelIdx: number, difficulty?: DifficultyId): void {
     if (levelIdx === BONUS_LEVEL_INDEX && !this.meta.bonusLevelUnlocked) return;
-    if (levelIdx === JURASSIC_LEVEL_INDEX && this.meta.archmageClears < 1) return;
+    if ((levelIdx === JURASSIC_LEVEL_INDEX || levelIdx === YETI_LEVEL_INDEX) && this.meta.archmageClears < 1) return;
     this.enableAudio();
     const diff = this.resolveAllowedDifficulty(difficulty);
     const cfg = getDifficultyConfig(diff);
@@ -347,7 +348,7 @@ export class Game {
   public updateSettings(patch: Partial<GameSettings>): void {
     this.settings = { ...this.settings, ...patch };
     saveSettings(this.settings);
-    this.audio.setVolume(this.settings.volume, this.settings.muted);
+    this.audio.setVolume(this.settings.volume, this.settings.muted, this.settings.musicVolume);
     this.renderer.setBloom(this.settings.bloom);
     this.renderer.setFov(this.settings.fov);
     this.emitHud();
@@ -541,17 +542,35 @@ export class Game {
       },
     });
 
-    // After the first Archmage clear, the Book's altar room reveals the Jurassic portal.
-    if (index === 8 && this.meta.archmageClears > 0 && !built.secretPortal) {
-      const portal = new Portal(new THREE.Vector3(8.7, 0, -34), Math.PI / 2, 1, 'void', 0.72);
-      portal.sync(1, 1, true);
-      built.group.add(portal.mesh);
-      built.secretPortal = {
-        portal,
-        targetLevel: JURASSIC_LEVEL_INDEX,
-        returnPos: new THREE.Vector3(0, 0, -34),
-        returnYaw: Math.PI / 2,
+    // Bonus portals in the Book chamber unlock as Archmage cycles are completed.
+    // The Jurassic route is available on cycle one; the Yeti realm opens on cycle two.
+    if (index === 8 && this.player.difficulty === 'archmage') {
+      const addBonusPortal = (x: number, targetLevel: number, title: string, color: string, rotation: number) => {
+        const portal = new Portal(new THREE.Vector3(x, 0, -34), rotation, 1, 'void', 0.72);
+        portal.sync(1, 1, true);
+        built.group.add(portal.mesh);
+        const info = { portal, targetLevel, returnPos: new THREE.Vector3(0, 0, -34), returnYaw: Math.PI / 2 };
+        built.secretPortals.push(info);
+        if (!built.secretPortal) built.secretPortal = info;
+        const sign = new THREE.Group();
+        sign.position.set(x, 3.25, -34);
+        sign.rotation.y = rotation;
+        const back = new THREE.Mesh(
+          new THREE.BoxGeometry(3.8, 0.9, 0.16),
+          new THREE.MeshStandardMaterial({ color: 0x101722, roughness: 0.55, metalness: 0.45, emissive: 0x102638, emissiveIntensity: 0.55 })
+        );
+        const face = new THREE.Mesh(
+          new THREE.PlaneGeometry(3.55, 0.68),
+          new THREE.MeshBasicMaterial({ map: textures.getSignTexture(title, 'ᛞ', color, '#101722') })
+        );
+        face.position.z = 0.09;
+        sign.add(back, face);
+        built.group.add(sign);
       };
+      addBonusPortal(8.7, JURASSIC_LEVEL_INDEX, 'ЮРСКИЙ ПЕРИОД', '#a8f080', Math.PI / 2);
+      if (this.meta.archmageClears >= 1) {
+        addBonusPortal(-8.7, YETI_LEVEL_INDEX, 'ВЕЧНАЯ ЗИМА', '#a5edff', -Math.PI / 2);
+      }
     }
 
     this.level = built;
@@ -1162,7 +1181,7 @@ export class Game {
       this.level.ambientPoints.position.y = Math.sin(this.time * 0.6) * 0.35;
     }
     this.level.portal?.update(dt, this.time);
-    this.level.secretPortal?.portal.update(dt, this.time);
+    for (const secret of this.level.secretPortals) secret.portal.update(dt, this.time);
     for (const p of this.level.pickups) p.update(dt, this.time);
     for (const pz of this.level.puzzles) pz.update(dt, this.time);
   }
@@ -3063,6 +3082,12 @@ export class Game {
         this.audio.play('pickup');
         this.showBanner('Подобран тяжёлый камень [G].', 'info', 2.0);
         break;
+      case 'artifact':
+        this.seals.add(`artifact_${pk.id}`);
+        this.syncPortal(false, true);
+        this.audio.play('crystal', 1.15);
+        this.showBanner('Ледяной артефакт пробудил портал обратно в зал Книги!', 'gold', 4.0, 4);
+        break;
       case 'fire_urn':
         p.statuses.fireImbue = 18;
         p.addPotion('firebomb', 1);
@@ -3195,22 +3220,21 @@ export class Game {
   private updatePortalCheck(): void {
     const p = this.player;
 
-    // 1. Secondary hidden portal (e.g. Level 3 unmapped crypt passage -> Bonus Labyrinth Level 9)
-    const sec = this.level?.secretPortal;
-    if (sec && sec.portal.state === 'active') {
-      const sd = Math.hypot(p.pos.x - sec.portal.pos.x, p.pos.z - sec.portal.pos.z);
-      if (sd <= 1.9 && Math.abs(p.pos.y - sec.portal.pos.y) <= 2.5) {
-        this.audio.play('portal_enter', 1.05);
-        this.returnFromBonus = this.captureReturnState(sec.returnPos, sec.returnYaw);
-        this.meta = recordBonusLevelUnlocked();
-        p.stats.secretsFound++;
-        p.hp = Math.min(p.maxHp, p.hp + 25);
-        p.mana = p.maxMana;
-        this.loadLevel(sec.targetLevel, true);
-        const bMeta = getLevelMeta(sec.targetLevel);
-        this.showBanner(`Открыт тайный мир: «${bMeta.name}»!`, 'gold', 5.5, 4);
-        return;
-      }
+    // 1. Secondary portals (hidden crypt, Jurassic valley, and second-cycle Yeti realm)
+    for (const secret of this.level?.secretPortals ?? []) {
+      if (secret.portal.state !== 'active') continue;
+      const dist = Math.hypot(p.pos.x - secret.portal.pos.x, p.pos.z - secret.portal.pos.z);
+      if (dist > 1.9 || Math.abs(p.pos.y - secret.portal.pos.y) > 2.5) continue;
+      this.audio.play('portal_enter', 1.05);
+      this.returnFromBonus = this.captureReturnState(secret.returnPos, secret.returnYaw);
+      this.meta = recordBonusLevelUnlocked();
+      p.stats.secretsFound++;
+      p.hp = Math.min(p.maxHp, p.hp + 25);
+      p.mana = p.maxMana;
+      this.loadLevel(secret.targetLevel, true);
+      const bMeta = getLevelMeta(secret.targetLevel);
+      this.showBanner(`Открыт бонусный мир: «${bMeta.name}»!`, 'gold', 5.5, 4);
+      return;
     }
 
     // 2. Main portal (or return portal inside the bonus labyrinth)

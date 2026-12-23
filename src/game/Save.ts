@@ -28,6 +28,7 @@ function getPortableBundle(): PortableSaveBundle | undefined {
 export const DEFAULT_SETTINGS: GameSettings = {
   sensitivity: 1.0,
   volume: 0.65,
+  musicVolume: 0.6,
   muted: false,
   bloom: true,
   showMinimap: true,

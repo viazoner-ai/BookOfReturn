@@ -60,6 +60,7 @@ export class SoundEngine {
   private musicFadeTimer: number | null = null;
   private musicRootHz = 55;
   private volume = 0.65;
+  private musicVolume = 0.6;
   private muted = false;
   private lastStep = 0;
 
@@ -84,8 +85,9 @@ export class SoundEngine {
     }
   }
 
-  public setVolume(vol: number, muted: boolean): void {
+  public setVolume(vol: number, muted: boolean, musicVolume = this.musicVolume): void {
     this.volume = Math.max(0, Math.min(1, vol));
+    this.musicVolume = Math.max(0, Math.min(1, musicVolume));
     this.muted = muted;
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.04);
@@ -133,7 +135,7 @@ export class SoundEngine {
   }
 
   private updateMusicVolume(): void {
-    const base = this.muted ? 0 : this.volume * 0.42;
+    const base = this.muted ? 0 : this.musicVolume * 0.72;
     if (this.activeMusic) this.activeMusic.volume = base * this.musicFadeProgress;
     if (this.outgoingMusic) this.outgoingMusic.volume = base * (1 - this.musicFadeProgress);
   }

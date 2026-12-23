@@ -10,6 +10,7 @@ import { buildLevel7 } from './level7_ice';
 import { buildLevel8 } from './level8_final';
 import { buildLevel9 } from './level9_labyrinth';
 import { buildLevel10 } from './level10_jurassic';
+import { buildLevel11 } from './level11_yeti';
 
 const BUILDERS = [
   buildLevel1,
@@ -22,6 +23,7 @@ const BUILDERS = [
   buildLevel8,
   buildLevel9,
   buildLevel10,
+  buildLevel11,
 ];
 
 export function buildLevel(index: number, physics: PhysicsWorld, cb: LevelCallbacks): BuiltLevel {

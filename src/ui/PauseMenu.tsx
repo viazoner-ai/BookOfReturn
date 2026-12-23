@@ -132,6 +132,22 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
             </div>
           </div>
 
+          <label className="flex items-center justify-between gap-4">
+            <span className="text-[#e5d6b8]">Громкость музыки</span>
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={s.musicVolume}
+                onChange={(e) => onUpdateSettings({ musicVolume: Number(e.target.value) })}
+                className="w-28 accent-[#c79a52]"
+              />
+              <span className="w-9 text-right text-xs tabular-nums text-stone-300">{Math.round(s.musicVolume * 100)}%</span>
+            </div>
+          </label>
+
           <div className="flex items-center justify-between gap-3">
             <button
               onClick={() => onUpdateSettings({ bloom: !s.bloom })}

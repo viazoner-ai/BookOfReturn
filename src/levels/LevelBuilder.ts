@@ -61,6 +61,7 @@ export interface BuiltLevel {
   spawnYaw: number;
   portal: Portal | null;
   secretPortal: SecretPortalInfo | null;
+  secretPortals: SecretPortalInfo[];
   altarPos: THREE.Vector3 | null;
   puzzles: PuzzleNode[];
   doors: Map<string, MovingDoor>;
@@ -95,6 +96,7 @@ export class LevelBuilder {
   public minimapRects: MinimapRect[] = [];
   public portal: Portal | null = null;
   public secretPortal: SecretPortalInfo | null = null;
+  public secretPortals: SecretPortalInfo[] = [];
   public isBonus = false;
   public altarPos: THREE.Vector3 | null = null;
   public ambientPoints: THREE.Points | null = null;
@@ -663,7 +665,9 @@ export class LevelBuilder {
     const portal = new Portal(new THREE.Vector3(x, y, z), rotY, 1, 'void', scale);
     portal.sync(1, 1, true); // always swirling & ready once discovered
     this.group.add(portal.mesh);
-    this.secretPortal = { portal, targetLevel, returnPos, returnYaw };
+    const info = { portal, targetLevel, returnPos, returnYaw };
+    if (!this.secretPortal) this.secretPortal = info;
+    this.secretPortals.push(info);
   }
 
   public trigger(id: string, cx: number, y: number, cz: number, w: number, h: number, d: number, onEnter: () => void): void {
@@ -725,6 +729,7 @@ export class LevelBuilder {
       spawnYaw: this.spawnYaw,
       portal: this.portal,
       secretPortal: this.secretPortal,
+      secretPortals: this.secretPortals,
       altarPos: this.altarPos,
       puzzles: this.puzzles,
       doors: this.doors,

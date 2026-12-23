@@ -15,7 +15,8 @@ export type PickupKind =
   | 'amulet'
   | 'stone'
   | 'chest_page'
-  | 'fire_urn';
+  | 'fire_urn'
+  | 'artifact';
 
 export interface PickupInit {
   id: string;
@@ -271,6 +272,18 @@ export class Pickup {
           q.add(sh, tip, fl);
         });
         this.floatObj.add(q);
+        break;
+      }
+      case 'artifact': {
+        const crystal = new THREE.Mesh(new THREE.IcosahedronGeometry(0.48, 1), glowMat(0x8be9ff, 2.1));
+        crystal.position.y = 0.95;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.055, 8, 28), new THREE.MeshBasicMaterial({ color: 0xc7f6ff, transparent: true, opacity: 0.85 }));
+        ring.position.y = 0.95;
+        ring.rotation.x = Math.PI / 2.3;
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.035, 8, 24), new THREE.MeshBasicMaterial({ color: 0x52cfff, transparent: true, opacity: 0.8 }));
+        halo.position.y = 0.95;
+        halo.rotation.set(0.7, 0.2, 0.8);
+        this.floatObj.add(crystal, ring, halo, new THREE.PointLight(0x69dcff, 5, 9, 2));
         break;
       }
       case 'amulet': {

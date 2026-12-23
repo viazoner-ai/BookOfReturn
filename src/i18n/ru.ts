@@ -148,6 +148,7 @@ export const LEVELS_META: LevelMeta[] = [
 
 export const BONUS_LEVEL_INDEX = 9;
 export const JURASSIC_LEVEL_INDEX = 10;
+export const YETI_LEVEL_INDEX = 11;
 
 export const BONUS_LEVEL_META: LevelMeta = {
   index: BONUS_LEVEL_INDEX,
@@ -183,9 +184,27 @@ export const JURASSIC_LEVEL_META: LevelMeta = {
   isBonus: true,
 };
 
+export const YETI_LEVEL_META: LevelMeta = {
+  index: YETI_LEVEL_INDEX,
+  id: 'level11_yeti',
+  name: 'Братья Ледяной Горы',
+  subtitle: 'Вечная зима · два великана-йети',
+  biome: 'Бонусный уровень — ледяная пустошь',
+  realmRune: 'Северный предел',
+  runeSymbol: 'ᛇ',
+  frescoHint: '«За вторым кругом откроется путь к двум братьям, чьи шаги сковывают горы льдом».',
+  pageTitle: 'Ледяной артефакт',
+  pageLore: 'Реликвия братьев-йети открывает дорогу обратно в зал Книги.',
+  puzzles: [],
+  bossName: 'Гром и Иней',
+  accentColor: '#9be7ff',
+  isBonus: true,
+};
+
 export function getLevelMeta(index: number): LevelMeta {
   if (index === BONUS_LEVEL_INDEX) return BONUS_LEVEL_META;
   if (index === JURASSIC_LEVEL_INDEX) return JURASSIC_LEVEL_META;
+  if (index === YETI_LEVEL_INDEX) return YETI_LEVEL_META;
   return LEVELS_META[Math.max(0, Math.min(LEVELS_META.length - 1, index - 1))];
 }
 
@@ -537,6 +556,15 @@ export const BOSS_TEXT: Record<
     hp: 550,
     hint: 'Гигантский сталкер защищает выводок, быстро сокращает дистанцию и атакует когтями.',
     immune: 'Нет',
+    resist: 'Физический',
+    weak: 'Огонь',
+  },
+  frost_twins: {
+    name: 'Братья Ледяной Горы',
+    subtitle: 'Два древних великана-йети',
+    hp: 720,
+    hint: 'Братья прикрывают друг друга ледяными залпами и сокрушительными прыжками.',
+    immune: 'Лёд',
     resist: 'Физический',
     weak: 'Огонь',
   },
