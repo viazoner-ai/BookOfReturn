@@ -647,7 +647,9 @@ export class Game {
   private applyDifficultyToLevel(built: BuiltLevel): void {
     const cfg = getDifficultyConfig(this.player.difficulty);
     const cycleMult = this.getArchmageCycleMultiplier();
-    const enemyCountMult = cfg.enemyCountMult * cycleMult;
+    // Bonus arenas already contain bespoke packs; multiplying them by every Archmage cycle
+    // can create hundreds of rigs at the portal transition and stall weaker browsers.
+    const enemyCountMult = built.isBonus ? 1 : cfg.enemyCountMult * cycleMult;
     const baseRegulars = built.enemies.filter((e) => !e.isBoss);
     const occupied = built.enemies.map((e) => e.pos.clone());
 
@@ -1127,6 +1129,7 @@ export class Game {
 
   private loop = (ts: number): void => {
     if (this.disposed) return;
+    try {
     const dt = Math.min(0.05, Math.max(0.001, (ts - this.lastTs) / 1000));
     this.lastTs = ts;
     this.time += dt;
@@ -1160,7 +1163,15 @@ export class Game {
       if (this.mode === 'playing') this.emitHud();
     }
 
-    this.rafId = requestAnimationFrame(this.loop);
+    } catch (error) {
+      console.error('Game frame failed', error);
+      // Keep the renderer and menus alive if a level frame throws instead of losing the RAF loop.
+      this.mode = 'paused';
+      this.input.setActive(false);
+      try { this.emitHud(); } catch { /* Keep the frame loop recoverable. */ }
+    } finally {
+      if (!this.disposed) this.rafId = requestAnimationFrame(this.loop);
+    }
   };
 
   private updateAmbient(dt: number): void {
