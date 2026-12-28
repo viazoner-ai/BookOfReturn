@@ -103,15 +103,18 @@ export function buildLevel10(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLe
   });
 
   return b.finalize(10, {
-    fogColor: 0x263f2b,
-    fogNear: 40,
-    fogFar: 125,
-    skyTop: 0x1a3928,
-    skyBottom: 0xb6ae73,
+    fogColor: 0x536b40,
+    fogDensity: 0.008,
+    skyTop: '#173d2b',
+    skyMid: '#57945b',
+    skyBottom: '#d7bf79',
+    hemiSky: 0xc5e6ba,
+    hemiGround: 0x40382c,
+    hemiIntensity: 1.35,
     sunColor: 0xffe6a0,
-    sunIntensity: 1.6,
-    sunPos: new THREE.Vector3(-32, 55, -26),
-    ambientColor: 0x89b57a,
-    ambientIntensity: 1.2,
+    sunIntensity: 1.65,
+    sunPos: [-32, 55, -26],
+    ambientColor: 0x9bcf87,
+    ambientIntensity: 0.9,
   });
 }

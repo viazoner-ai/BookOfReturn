@@ -562,6 +562,27 @@ export class Game {
       },
     });
 
+    if (built.isBonus) {
+      const spawn = built.spawnPos;
+      const floorY = this.physics.getFloorHeight(spawn.x, spawn.y + 1.2, spawn.z, 0.45);
+      if (floorY > -40) {
+        // Snap the arrival point to a real collider, not a stale/assumed y value.
+        spawn.y = floorY + 0.08;
+      } else {
+        // Defensive landing pad: a bonus map must never autosave the player above a missing floor.
+        const topY = spawn.y;
+        const pad = new THREE.Mesh(
+          new THREE.BoxGeometry(16, 0.5, 16),
+          new THREE.MeshStandardMaterial({ color: 0x526c43, roughness: 0.95 }),
+        );
+        pad.position.set(spawn.x, topY - 0.25, spawn.z);
+        pad.receiveShadow = true;
+        built.group.add(pad);
+        this.physics.addBox(spawn.x, topY - 0.25, spawn.z, 16, 0.5, 16, 'grass');
+        console.error(`Bonus level ${index} has no floor collider at spawn; installed a temporary safe landing pad.`);
+      }
+    }
+
     // Bonus portals in the Book chamber unlock as Archmage cycles are completed.
     // The Jurassic route is available on cycle one; the Yeti realm opens on cycle two.
     if (index === 8 && this.player.difficulty === 'archmage') {

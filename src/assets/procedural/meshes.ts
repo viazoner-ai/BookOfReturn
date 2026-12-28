@@ -1376,6 +1376,7 @@ export function createBossRig(kind: BossKind): ArticulatedRig {
       return rig;
     }
   }
+  throw new Error(`Unsupported boss rig kind: ${kind}`);
 }
 
 /**

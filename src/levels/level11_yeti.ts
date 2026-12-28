@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { PhysicsWorld } from '../game/Physics';
+import type { BossHudInfo } from '../game/types';
 import { LevelBuilder, type BuiltLevel, type LevelCallbacks } from './LevelBuilder';
 
 /** Second-cycle Archmage bonus: the frozen home of the twin yeti chieftains. */
@@ -49,7 +50,11 @@ export function buildLevel11(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLe
     [20, -15, 68], [13, 12, 62], [23, 1, 76], [18, -25, 72],
     [-5, -23, 62], [6, -22, 62], [-25, -10, 66], [25, -8, 66],
   ];
-  for (const [x, z, hp] of patrols) b.enemy('wendigo', x, 0, z, 'yeti_wilds');
+  for (const [x, z, hp] of patrols) {
+    const enemy = b.enemy('wendigo', x, 0, z, 'yeti_wilds');
+    enemy.maxHp = hp;
+    enemy.hp = hp;
+  }
   b.enemy('reiver', -27, 0, -16, 'yeti_wilds');
   b.enemy('reiver', 27, 0, -17, 'yeti_wilds');
   b.enemy('banshee', -15, 0, 0, 'yeti_wilds');
@@ -95,7 +100,7 @@ export function buildLevel11(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLe
       hp: boss.hp,
       maxHp: boss.maxHp,
       resistances: boss.resistances,
-      weaknesses: [boss.weakness],
+      immunities: ['ice'],
       stateLabel: boss.hp < boss.maxHp * 0.3 ? 'В ярости ледяного шторма!' : 'Братья сражаются вместе',
     });
     boss.onDeath = () => recordBrotherDeath(name);

@@ -58,7 +58,6 @@ export class SoundEngine {
   private outgoingMusic: HTMLAudioElement | null = null;
   private musicFadeProgress = 1;
   private musicFadeTimer: number | null = null;
-  private musicRootHz = 55;
   private volume = 0.65;
   private musicVolume = 0.6;
   private muted = false;
@@ -210,7 +209,6 @@ export class SoundEngine {
       [55, 82.4, 190],   // 10 Jurassic valley
     ];
     const [a, b, f] = notes[(levelIndex - 1) % notes.length];
-    this.musicRootHz = a;
     const t = this.ctx.currentTime;
     this.ambientOscA.frequency.setTargetAtTime(a, t, 0.8);
     this.ambientOscB.frequency.setTargetAtTime(b, t, 0.8);
