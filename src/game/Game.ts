@@ -574,6 +574,7 @@ export class Game {
     }
 
     this.level = built;
+    this.renderer.setLowGpuMode(built.isBonus);
     this.renderer.scene.add(built.group);
     this.renderer.applyAtmosphere(built.atmosphere);
     this.audio.setBiomeAmbience(index);
@@ -1130,6 +1131,12 @@ export class Game {
   private loop = (ts: number): void => {
     if (this.disposed) return;
     try {
+    if (this.renderer.contextLost && this.mode === 'playing') {
+      this.mode = 'paused';
+      this.input.setActive(false);
+      console.error('Gameplay paused because WebGL context was lost.');
+      try { this.emitHud(); } catch { /* Context loss must not stop RAF. */ }
+    }
     const dt = Math.min(0.05, Math.max(0.001, (ts - this.lastTs) / 1000));
     this.lastTs = ts;
     this.time += dt;

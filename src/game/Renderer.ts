@@ -31,8 +31,23 @@ export class GameRenderer {
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
   private useBloom = true;
+  private lowGpuMode = false;
+  public contextLost = false;
+  private readonly canvas: HTMLCanvasElement;
   private skyMesh: THREE.Mesh | null = null;
   private skyTex: THREE.CanvasTexture | null = null;
+  private readonly handleContextLost = (event: Event): void => {
+    event.preventDefault();
+    this.contextLost = true;
+    console.error('WebGL context lost while rendering the game.', {
+      memory: this.renderer.info.memory,
+      render: this.renderer.info.render,
+    });
+  };
+  private readonly handleContextRestored = (): void => {
+    this.contextLost = false;
+    console.info('WebGL context restored.');
+  };
   public fog: THREE.FogExp2;
   public baseFogDensity = 0.015;
   public baseFogColor = new THREE.Color(0x1b2b20);
@@ -43,12 +58,15 @@ export class GameRenderer {
   public shakeAmount = 0;
 
   constructor(canvas: HTMLCanvasElement, fov = 75, bloom = true) {
+    this.canvas = canvas;
+    canvas.addEventListener('webglcontextlost', this.handleContextLost, false);
+    canvas.addEventListener('webglcontextrestored', this.handleContextRestored, false);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -123,6 +141,17 @@ export class GameRenderer {
 
   public setBloom(enabled: boolean): void {
     this.useBloom = enabled;
+  }
+
+  /** Lower GPU cost for bonus arenas, where enemy rigs and effects are unusually dense. */
+  public setLowGpuMode(enabled: boolean): void {
+    if (this.lowGpuMode === enabled) return;
+    this.lowGpuMode = enabled;
+    this.renderer.setPixelRatio(enabled ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.shadowMap.enabled = !enabled;
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    if (this.composer) this.composer.setSize(window.innerWidth, window.innerHeight);
+    if (this.bloomPass) this.bloomPass.resolution.set(window.innerWidth, window.innerHeight);
   }
 
   public setFov(fov: number): void {
@@ -213,6 +242,7 @@ export class GameRenderer {
   }
 
   public render(dt: number, showViewmodel: boolean): void {
+    if (this.contextLost) return;
     let sx = 0;
     let sy = 0;
     if (this.shakeAmount > 0.001) {
@@ -226,7 +256,7 @@ export class GameRenderer {
       this.vmFlashLight.intensity = Math.max(0, this.vmFlashLight.intensity - dt * 28);
     }
 
-    if (this.useBloom && this.composer) {
+    if (this.useBloom && !this.lowGpuMode && this.composer) {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
@@ -246,6 +276,8 @@ export class GameRenderer {
   }
 
   public dispose(): void {
+    this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
     this.composer?.dispose();
     this.skyTex?.dispose();
     this.renderer.dispose();
