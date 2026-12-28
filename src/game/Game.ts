@@ -23,7 +23,7 @@ import { PhysicsWorld } from './Physics';
 import { InputManager } from './Input';
 import { SoundEngine, type SfxKind } from './Audio';
 import { Player } from './Player';
-import { hasAnySave, loadGame, loadMetaProgress, loadSettings, recordArchmageClear, recordBonusLevelUnlocked, recordGameCompletion, saveGame, saveSettings } from './Save';
+import { hasAnySave, loadGame, loadMetaProgress, loadSettings, recordArchmageClear, recordBonusLevelUnlocked, recordJurassicRealmUnlocked, recordGameCompletion, saveGame, saveSettings } from './Save';
 import { findSafeSpawnNear, getDifficultyConfig, PORTAL_AMBUSHES } from './difficulty';
 import { buildLevel, type BuiltLevel } from '../levels';
 import { FxManager, Projectile, type ProjectileInit } from '../entities/Projectile';
@@ -83,7 +83,7 @@ export class Game {
   private bannerTimer = 0;
   private bannerPriority = 0;
   private bannerSeq = 1;
-  private meta: MetaProgress = { archmageUnlocked: false, bonusLevelUnlocked: false, archmageClears: 0, completedEndings: [], completedDifficulties: [] };
+  private meta: MetaProgress = { archmageUnlocked: false, bonusLevelUnlocked: false, jurassicUnlocked: false, archmageClears: 0, completedEndings: [], completedDifficulties: [] };
   private newlyUnlockedArchmage = false;
   private returnFromBonus: SavedReturnLevel | null = null;
   private hitMarker: HudSnapshot['hitMarker'] = 'none';
@@ -100,6 +100,7 @@ export class Game {
   private disposed = false;
   private audioActivated = false;
   private onHud: (snap: HudSnapshot) => void;
+  private runtimeError: string | undefined;
   private minimapCanvas: HTMLCanvasElement | null = null;
   private savedLevelSnapshot: ReturnType<Player['toSaveData']> | null = null;
   private countedKills = new Set<string>();
@@ -254,11 +255,28 @@ export class Game {
 
   public startLevelSelect(levelIdx: number, difficulty?: DifficultyId): void {
     if (levelIdx === BONUS_LEVEL_INDEX && !this.meta.bonusLevelUnlocked) return;
-    if ((levelIdx === JURASSIC_LEVEL_INDEX || levelIdx === YETI_LEVEL_INDEX) && this.meta.archmageClears < 1) return;
+    if (levelIdx === JURASSIC_LEVEL_INDEX && !this.meta.jurassicUnlocked) return;
+    if (levelIdx === YETI_LEVEL_INDEX && this.meta.archmageClears < 1) return;
     this.enableAudio();
     const diff = this.resolveAllowedDifficulty(difficulty);
     const cfg = getDifficultyConfig(diff);
-    this.returnFromBonus = null;
+    this.returnFromBonus = levelIdx === JURASSIC_LEVEL_INDEX || levelIdx === YETI_LEVEL_INDEX
+      ? {
+          levelIndex: 8,
+          returnPos: [0, 0, -25.5],
+          returnYaw: 0,
+          seals: [],
+          allLeversFired: false,
+          triggeredMidAmbushes: [],
+          portalOpenAmbushFired: false,
+          openDoors: ['altar_door'],
+          activatedPuzzles: [],
+          solvedSequences: [],
+          collectedPickups: [],
+          deadEnemyIndices: [1],
+          firedTriggers: ['l8_korax_start'],
+        }
+      : null;
     this.player.equipPresetForLevel(levelIdx, diff);
     this.endingChoice = null;
     this.newlyUnlockedArchmage = false;
@@ -463,6 +481,7 @@ export class Game {
   }
 
   private loadLevel(index: number, autoSave: boolean, isMenuPreview = false): void {
+    this.runtimeError = undefined;
     // Cleanup old level
     if (this.level) {
       this.renderer.scene.remove(this.level.group);
@@ -473,6 +492,7 @@ export class Game {
       });
       this.level = null;
     }
+    for (const projectile of this.projectiles) projectile.dispose();
     while (this.projGroup.children.length > 0) {
       this.projGroup.remove(this.projGroup.children[0]);
     }
@@ -578,6 +598,7 @@ export class Game {
     this.renderer.scene.add(built.group);
     this.renderer.applyAtmosphere(built.atmosphere);
     this.audio.setBiomeAmbience(index);
+    this.updateMusicScene();
 
     // Anti-softlock: if player reaches L4/L6 without Ice Sphere or Fire Book from previous level, place a backup near spawn
     if (index === 4 && !this.player.weapons.icesphere.unlocked) {
@@ -639,6 +660,7 @@ export class Game {
         e.active = true;
       }
     }
+    this.updateMusicScene();
   }
 
   private getArchmageCycleMultiplier(): number {
@@ -1021,6 +1043,10 @@ export class Game {
     if (e.lastHitMeta.isCrossbow) this.player.stats.crossbowKills++;
 
     if (e.isBoss) {
+      if (e.bossKind === 'korax' && this.player.difficulty === 'archmage') {
+        this.meta = recordJurassicRealmUnlocked();
+        this.showBanner('Открыт выбор Юрского периода в меню бонусных миров!', 'gold', 4.0);
+      }
       this.player.stats.bossesKilled++;
       if (this.levelIndex >= 4 && !e.usedNonFistsAgainst) {
         this.player.stats.fistsOnlyBossKilled = true;
@@ -1132,6 +1158,7 @@ export class Game {
     if (this.disposed) return;
     try {
     if (this.renderer.contextLost && this.mode === 'playing') {
+      this.runtimeError = 'Потерян WebGL-контекст; перезагрузите страницу и сообщите разработчику.';
       this.mode = 'paused';
       this.input.setActive(false);
       console.error('Gameplay paused because WebGL context was lost.');
@@ -1172,6 +1199,7 @@ export class Game {
 
     } catch (error) {
       console.error('Game frame failed', error);
+      this.runtimeError = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
       // Keep the renderer and menus alive if a level frame throws instead of losing the RAF loop.
       this.mode = 'paused';
       this.input.setActive(false);
@@ -2312,7 +2340,7 @@ export class Game {
       if (pr.isIceOrb || pr.isDarkOrb || pr.isBlackHoleOrb || pr.isEnergyOrb || pr.isFireOrb) {
         pr.mesh.rotation.x += dt * (pr.isBlackHoleOrb ? 8 : pr.isEnergyOrb ? 11 : 5);
         pr.mesh.rotation.y += dt * (pr.isBlackHoleOrb ? 10 : pr.isEnergyOrb ? 14 : pr.isFireOrb ? 9 : 6);
-        if (pr.isEnergyOrb && Math.random() < 0.85) this.fx.burst(pr.pos, 0x9cf4ff, 1, 2.5, 0, 0.22);
+        if (pr.isEnergyOrb && Math.random() < 0.28) this.fx.burst(pr.pos, 0x9cf4ff, 1, 2.5, 0, 0.22);
         if (pr.isFireOrb && Math.random() < 0.8) this.fx.burst(pr.pos, Math.random() < 0.5 ? 0xff7b18 : 0xffd35b, 1, 2.8, 0, 0.25);
         if ((pr.isDarkOrb || pr.isBlackHoleOrb) && Math.random() < 0.55) {
           this.fx.burst(pr.pos, pr.isBlackHoleOrb ? 0xd946ef : 0x9333ea, 1, 1.8, 0, 0.55);
@@ -2340,6 +2368,7 @@ export class Game {
           this.fx.spawnBlackHole(bp, pr.blackHoleRadius, pr.damage, pr.blackHoleCollapseDmg, pr.blackHoleDuration, pr.lifestealPct);
           this.renderer.addShake(0.18);
           this.projGroup.remove(pr.mesh);
+          pr.dispose();
           this.projectiles.splice(i, 1);
           continue;
         }
@@ -2454,6 +2483,7 @@ export class Game {
           }
         }
         this.projGroup.remove(pr.mesh);
+        pr.dispose();
         this.projectiles.splice(i, 1);
       }
     }
@@ -3457,6 +3487,7 @@ export class Game {
 
     this.onHud({
       mode: this.mode,
+      runtimeError: this.runtimeError,
       levelIndex: this.levelIndex,
       isBonusLevel: Boolean(meta.isBonus),
       levelName: meta.name,
@@ -3500,6 +3531,8 @@ export class Game {
       difficulty: this.player.difficulty,
       archmageUnlocked: this.meta.archmageUnlocked,
       bonusLevelUnlocked: this.meta.bonusLevelUnlocked,
+      jurassicUnlocked: this.meta.jurassicUnlocked,
+      yetiUnlocked: this.meta.archmageClears >= 1,
       archmageClears: this.meta.archmageClears,
       newlyUnlockedArchmage: this.newlyUnlockedArchmage,
       completedDifficulties: [...this.meta.completedDifficulties],
@@ -3522,6 +3555,8 @@ export class Game {
     this.input.detach();
     for (const timer of this.pendingSpellTimers) window.clearTimeout(timer);
     this.pendingSpellTimers.clear();
+    for (const projectile of this.projectiles) projectile.dispose();
+    this.projectiles = [];
     for (const ring of this.magicRings) {
       this.renderer.scene.remove(ring.mesh);
       ring.mesh.geometry.dispose();

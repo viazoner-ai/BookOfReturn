@@ -90,6 +90,7 @@ export interface DifficultyConfig {
 export interface MetaProgress {
   archmageUnlocked: boolean;
   bonusLevelUnlocked: boolean;
+  jurassicUnlocked: boolean;
   archmageClears: number;
   completedEndings: EndingChoice[];
   completedDifficulties: DifficultyId[];
@@ -253,6 +254,7 @@ export interface SaveData {
 
 export interface HudSnapshot {
   mode: GameMode;
+  runtimeError?: string;
   levelIndex: number;
   isBonusLevel: boolean;
   levelName: string;
@@ -296,6 +298,8 @@ export interface HudSnapshot {
   difficulty: DifficultyId;
   archmageUnlocked: boolean;
   bonusLevelUnlocked: boolean;
+  jurassicUnlocked: boolean;
+  yetiUnlocked: boolean;
   archmageClears: number;
   newlyUnlockedArchmage: boolean;
   completedDifficulties: DifficultyId[];

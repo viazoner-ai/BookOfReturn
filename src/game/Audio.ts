@@ -120,7 +120,11 @@ export class SoundEngine {
     this.activeMusic = scene === 'paused' ? null : this.musicPlayers[scene] ?? null;
     this.musicScene = scene;
     this.musicFadeProgress = 0;
-    if (this.activeMusic) this.activeMusic.play().catch(() => {});
+    if (this.activeMusic) {
+      this.activeMusic.play().catch((error) => {
+        console.error(`Music playback failed for scene "${scene}"`, error);
+      });
+    }
     this.updateMusicVolume();
     this.musicFadeTimer = window.setInterval(() => {
       this.musicFadeProgress = Math.min(1, this.musicFadeProgress + 0.05);

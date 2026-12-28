@@ -125,6 +125,7 @@ export function loadMetaProgress(): MetaProgress {
   const base: MetaProgress = {
     archmageUnlocked: false,
     bonusLevelUnlocked: false,
+    jurassicUnlocked: false,
     archmageClears: 0,
     completedEndings: [],
     completedDifficulties: [],
@@ -139,9 +140,21 @@ export function loadMetaProgress(): MetaProgress {
   if (parsed) {
     base.archmageUnlocked = Boolean(parsed.archmageUnlocked);
     base.bonusLevelUnlocked = Boolean(parsed.bonusLevelUnlocked);
+    base.jurassicUnlocked = Boolean(parsed.jurassicUnlocked);
     base.archmageClears = Math.max(0, Math.floor(Number(parsed.archmageClears) || 0));
+    // Existing saves with at least one completed Archmage cycle already qualify for both bonus realms.
+    if (base.archmageClears > 0) base.jurassicUnlocked = true;
     if (Array.isArray(parsed.completedEndings)) base.completedEndings = parsed.completedEndings;
     if (Array.isArray(parsed.completedDifficulties)) base.completedDifficulties = parsed.completedDifficulties;
+  }
+  if (!base.jurassicUnlocked) {
+    const priorArchmageRunReachedBook = [loadGame('auto'), loadGame('manual')].some(
+      (save) => save?.difficulty === 'archmage' && save.levelIndex >= 8,
+    );
+    if (priorArchmageRunReachedBook) {
+      base.jurassicUnlocked = true;
+      saveMetaProgress(base);
+    }
   }
 
   // Backwards compatibility: unlock Archmage if an existing save already has a completed ending.
@@ -197,6 +210,15 @@ export function recordBonusLevelUnlocked(): MetaProgress {
   const meta = loadMetaProgress();
   if (!meta.bonusLevelUnlocked) {
     meta.bonusLevelUnlocked = true;
+    saveMetaProgress(meta);
+  }
+  return meta;
+}
+
+export function recordJurassicRealmUnlocked(): MetaProgress {
+  const meta = loadMetaProgress();
+  if (!meta.jurassicUnlocked) {
+    meta.jurassicUnlocked = true;
     saveMetaProgress(meta);
   }
   return meta;

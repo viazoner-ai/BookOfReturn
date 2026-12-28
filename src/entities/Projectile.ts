@@ -89,6 +89,7 @@ export class Projectile {
   public hitIds = new Set<string>();
   public ignoreCenterSafe?: { x: number; z: number; r: number };
   public dead = false;
+  private baseMaterial!: THREE.MeshBasicMaterial;
 
   constructor(init: ProjectileInit) {
     this.fromPlayer = init.fromPlayer;
@@ -132,7 +133,7 @@ export class Projectile {
     this.blackHoleCollapseDmg = init.blackHoleCollapseDmg ?? 90;
     this.ignoreCenterSafe = init.ignoreCenterSafe;
 
-    const mat = new THREE.MeshBasicMaterial({ color: init.color });
+    const mat = this.baseMaterial = new THREE.MeshBasicMaterial({ color: init.color });
     if (init.isWave) {
       // Wide glowing crescent ether wave
       const g = new THREE.Group();
@@ -249,6 +250,21 @@ export class Projectile {
       this.mesh = new THREE.Mesh(geo, mat);
     }
     this.mesh.position.copy(this.pos);
+  }
+
+  public dispose(): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    this.mesh.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        geometries.add(obj.geometry);
+        if (Array.isArray(obj.material)) obj.material.forEach((material) => materials.add(material));
+        else materials.add(obj.material);
+      }
+    });
+    geometries.forEach((geometry) => geometry.dispose());
+    materials.add(this.baseMaterial);
+    materials.forEach((material) => material.dispose());
   }
 }
 

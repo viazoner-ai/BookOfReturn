@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { BookOpen, Check, Compass, Crown, Gamepad2, Lock, Play, RotateCcw, Skull, Volume2, VolumeX, X } from 'lucide-react';
 import type { DifficultyId, GameSettings, HudSnapshot } from '../game/types';
 import { DIFFICULTY_CONFIG, DIFFICULTY_ORDER } from '../game/difficulty';
-import { BONUS_LEVEL_META, LEVELS_META } from '../i18n/ru';
+import { BONUS_LEVEL_META, JURASSIC_LEVEL_META, LEVELS_META, YETI_LEVEL_META } from '../i18n/ru';
 
 interface MainMenuProps {
   hud: HudSnapshot;
@@ -218,6 +218,33 @@ export const MainMenu: React.FC<MainMenuProps> = ({ hud, onSelectDifficulty, onN
                   </div>
                 </button>
               ))}
+
+              {hud.jurassicUnlocked && (
+                <button
+                  onClick={() => onSelectLevel(JURASSIC_LEVEL_META.index, activeDiff.id)}
+                  className="group col-span-1 flex items-center justify-between rounded-md border border-emerald-400/55 bg-emerald-950/35 p-3 text-left transition hover:border-lime-200 hover:bg-emerald-900/50 sm:col-span-2"
+                >
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">Бонусный мир открыт</div>
+                    <div className="font-display text-base font-bold text-emerald-100 group-hover:text-lime-100">{JURASSIC_LEVEL_META.name}</div>
+                    <div className="text-[11px] text-stone-400">{JURASSIC_LEVEL_META.subtitle}</div>
+                  </div>
+                  <span className="font-display text-2xl text-emerald-300/80">{JURASSIC_LEVEL_META.runeSymbol}</span>
+                </button>
+              )}
+              {hud.yetiUnlocked && (
+                <button
+                  onClick={() => onSelectLevel(YETI_LEVEL_META.index, activeDiff.id)}
+                  className="group col-span-1 flex items-center justify-between rounded-md border border-cyan-400/55 bg-cyan-950/35 p-3 text-left transition hover:border-sky-200 hover:bg-cyan-900/50 sm:col-span-2"
+                >
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-cyan-300">Открыт со второго круга</div>
+                    <div className="font-display text-base font-bold text-cyan-100 group-hover:text-sky-100">{YETI_LEVEL_META.name}</div>
+                    <div className="text-[11px] text-stone-400">{YETI_LEVEL_META.subtitle}</div>
+                  </div>
+                  <span className="font-display text-2xl text-cyan-300/80">{YETI_LEVEL_META.runeSymbol}</span>
+                </button>
+              )}
 
               {/* Secret Bonus Labyrinth card (unlocked once found via the hidden unmapped portal) */}
               <button

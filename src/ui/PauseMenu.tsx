@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { BookOpen, FileDown, FolderOpen, Home, Play, RotateCcw, Save, Volume2, VolumeX } from 'lucide-react';
 import type { GameSettings, HudSnapshot } from '../game/types';
-import { BONUS_LEVEL_META, LEVELS_META } from '../i18n/ru';
+import { BONUS_LEVEL_META, JURASSIC_LEVEL_META, LEVELS_META, YETI_LEVEL_META } from '../i18n/ru';
 import { DIFFICULTY_CONFIG } from '../game/difficulty';
 
 interface PauseMenuProps {
@@ -45,6 +45,14 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
           </div>
           <h2 className="font-display text-3xl text-[#fff2d4]">ПАУЗА</h2>
         </div>
+
+        {hud.runtimeError && (
+          <div className="mt-3 rounded border border-red-400/50 bg-red-950/55 p-2.5 text-xs text-red-100">
+            <div className="font-bold">Игровой кадр аварийно остановлен</div>
+            <code className="mt-1 block break-words text-[10px] text-red-200">{hud.runtimeError}</code>
+            <div className="mt-1 text-[10px] text-red-200/80">Сообщите эту ошибку разработчику.</div>
+          </div>
+        )}
 
         <div className="mt-4 grid grid-cols-2 gap-2.5">
           <button onClick={onResume} className="bronze-btn bronze-btn-primary col-span-2 flex items-center justify-center gap-2 rounded-md py-2.5 font-display text-lg uppercase">
@@ -178,6 +186,24 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
                 {l.index}. {l.runeSymbol}
               </button>
             ))}
+            {hud.jurassicUnlocked && (
+              <button
+                onClick={() => onSelectLevel(JURASSIC_LEVEL_META.index)}
+                title={JURASSIC_LEVEL_META.name}
+                className="bronze-btn col-span-4 rounded py-1 text-[11px] font-bold !border-emerald-400/60 text-emerald-200"
+              >
+                {JURASSIC_LEVEL_META.runeSymbol} Бонус: {JURASSIC_LEVEL_META.name}
+              </button>
+            )}
+            {hud.yetiUnlocked && (
+              <button
+                onClick={() => onSelectLevel(YETI_LEVEL_META.index)}
+                title={YETI_LEVEL_META.name}
+                className="bronze-btn col-span-4 rounded py-1 text-[11px] font-bold !border-cyan-400/60 text-cyan-200"
+              >
+                {YETI_LEVEL_META.runeSymbol} Бонус: {YETI_LEVEL_META.name}
+              </button>
+            )}
             {hud.bonusLevelUnlocked && (
               <button
                 onClick={() => onSelectLevel(BONUS_LEVEL_META.index)}
