@@ -1,106 +1,192 @@
 import * as THREE from 'three';
+import type { BossHudInfo } from '../game/types';
 import type { PhysicsWorld } from '../game/Physics';
 import { LevelBuilder, type BuiltLevel, type LevelCallbacks } from './LevelBuilder';
 
-/** Bonus world unlocked after an Archmage victory: the Lost Jurassic valley. */
+/** A broad, tree-walled jungle trail laid out as a five-leg serpent road. */
 export function buildLevel10(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLevel {
   const b = new LevelBuilder(physics, cb);
   b.isBonus = true;
-  // Keep the arrival point clear of the return portal so it cannot fill the view or trap the player.
-  b.spawnPos.set(0, 0.1, 15);
-  b.spawnYaw = 0;
-  b.initialObjective = 'Исследуйте затерянную долину. Найдите Ящера-Мать и одолейте её, чтобы открыть портал домой.';
+  b.requiredSeals = 6;
+  b.spawnPos.set(-38, 0.12, 94);
+  b.spawnYaw = 0; // forward along the first, northbound jungle road
+  b.initialObjective = 'Пройдите по широкой тропе-змейке, победите четырёх матриархов и братьев-ящеров у портала.';
 
-  // Broad jungle arena with a stepped Maya ruin at its heart.
-  b.floor(0, 0, 0, 62, 58, 'bone_dirt', 'grass');
-  b.zone(0, 0, 0, 62, 58, 14, 'grass', 'Затерянная долина');
-  b.wallX(0, 0, -29, 62, 8, 'moss_stone');
-  b.wallX(0, 0, 29, 62, 8, 'moss_stone');
-  b.wallZ(-31, 0, 0, 58, 8, 'moss_stone');
-  b.wallZ(31, 0, 0, 58, 8, 'moss_stone');
+  // A continuous grassy floor supports the whole forest, while the dirt road guides the player through it.
+  b.floor(0, 0, 18, 128, 190, 'grass', 'grass');
+  b.zone(0, 0, 18, 128, 190, 18, 'grass', 'Тропа Затерянной долины');
+  const pathTop = 0.055;
+  b.floor(-38, pathTop, 67, 16, 54, 'bone_dirt', 'grass', 0.11, null);
+  b.floor(0, pathTop, 42, 88, 16, 'bone_dirt', 'grass', 0.11, null);
+  b.floor(38, pathTop, 21, 16, 58, 'bone_dirt', 'grass', 0.11, null);
+  b.floor(0, pathTop, 0, 88, 16, 'bone_dirt', 'grass', 0.11, null);
+  b.floor(-38, pathTop, -22, 16, 58, 'bone_dirt', 'grass', 0.11, null);
 
-  // Jagged jungle canopy and ruined stone markers around the playable arena.
-  const palms: [number, number][] = [
-    [-25, -20], [-19, -24], [-10, -23], [2, -24], [15, -22], [24, -18],
-    [-26, -8], [25, -5], [-25, 9], [26, 12], [-22, 22], [-13, 24], [15, 23], [24, 21],
-  ];
-  for (const [x, z] of palms) b.tree(x, 0, z, 'palm');
-  for (const [x, z] of [[-14, -13], [14, -13], [-14, 13], [14, 13]] as const) {
-    b.pillar(x, 0, z, 1.3, 5.5, 'moss_stone');
-    b.brazier(x, 0, z, 0x7cfc9a, true);
-  }
-  b.floorRune(0, 0, 0, 'acid', undefined, 4.8);
-  b.ambientMotes(0xa3e635, 100, 58, 8);
-
-  // Three broken Maya stelae hint at the way to wake the Matriarch.
-  for (const [x, z, rot] of [[-5.8, -5.2, 0.2], [5.8, -5.2, -0.2], [0, -10.2, 0]] as const) {
-    const stele = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 3.2, 0.52),
-      new THREE.MeshStandardMaterial({ color: 0x596247, roughness: 0.92, emissive: 0x24371a, emissiveIntensity: 0.22 })
-    );
-    stele.position.set(x, 1.6, z);
-    stele.rotation.z = rot;
-    stele.castShadow = true;
-    b.group.add(stele);
-  }
-
-  // The return portal stays dormant until the Matriarch falls.
-  b.setPortal(0, 0, 24.6, Math.PI, 1, 'void', 0.78);
-  b.pickup({ kind: 'health', amount: 55, pos: new THREE.Vector3(-5, 0, 21), label: 'Лекарственная трава' });
-  b.pickup({ kind: 'mana_flask', amount: 60, pos: new THREE.Vector3(5, 0, 21), label: 'Кристалл маны' });
-  b.pickup({ kind: 'potion', potionType: 'health', pos: new THREE.Vector3(-25, 0, 0), label: 'Колба здоровья' });
-  b.pickup({ kind: 'mana_flask', amount: 55, pos: new THREE.Vector3(25, 0, 0), label: 'Колба маны' });
-
-  const raptors: [number, number, number, number][] = [
-    [-22, -14, 55, 1.05], [-16, -4, 48, 1], [-23, 5, 55, 1.08],
-    [-18, 17, 62, 1.12], [-8, 18, 48, 1], [8, 18, 48, 1],
-    [18, 15, 62, 1.12], [23, 4, 55, 1.08], [18, -5, 48, 1],
-    [23, -15, 62, 1.12], [10, -19, 48, 1], [-9, -18, 48, 1],
-    [-4, 8, 52, 1], [4, 8, 52, 1], [-9, 2, 58, 1.1], [9, 2, 58, 1.1],
-  ];
-  for (const [x, z, hp, size] of raptors) b.stalkerGuard(x, 0, z, hp, 'jurassic_raptor', size);
-
-  const matriarch = b.stalkerGuard(0, 0, -3, 650, 'jurassic_matriarch', 2.65);
-  matriarch.isBoss = true;
-  matriarch.bossKind = 'lizard_mother';
-  matriarch.damage = 34;
-  matriarch.speed = 4.6;
-  matriarch.resistances = ['physical'];
-  matriarch.active = false;
-  matriarch.hidden = true;
-  matriarch.rig.root.visible = false;
-  matriarch.getBossHud = () => matriarch.dead || !matriarch.active ? null : ({
-    id: matriarch.id,
-    kind: 'lizard_mother',
-    name: 'Ящер-Мать',
-    subtitle: 'Хозяйка Затерянной долины',
-    hp: matriarch.hp,
-    maxHp: matriarch.maxHp,
-    resistances: matriarch.resistances,
-    stateLabel: matriarch.hp < matriarch.maxHp * 0.35 ? 'В ярости — защищает кладку!' : undefined,
-  });
-  matriarch.onDeath = () => {
-    cb.addPortalSeal('jurassic_matriarch');
-    cb.showBanner('Матриарх пала! Портал домой снова открыт.', 'success');
-    cb.playSfx('victory', 1.0);
+  // Place staggered tree rows. Their overlapping canopies read as jungle walls, but the road stays ~20m wide.
+  const placedTrees = new Set<string>();
+  const placeTree = (x: number, z: number, i: number): void => {
+    const key = `${Math.round(x * 10)}:${Math.round(z * 10)}`;
+    if (placedTrees.has(key)) return;
+    placedTrees.add(key);
+    const variant = i % 5 === 0 ? 'giant_oak' : i % 2 === 0 ? 'swamp' : 'oak';
+    b.tree(x, 0, z, variant);
+  };
+  const treeLineX = (z: number, x1: number, x2: number, outward: number, phase = 0, step = 8.2, layered = true): void => {
+    const count = Math.floor(Math.abs(x2 - x1) / step);
+    for (let i = 0; i <= count; i++) {
+      const x = x1 + Math.sign(x2 - x1) * Math.min(i * step + phase, Math.abs(x2 - x1));
+      placeTree(x, z, i);
+      if (layered) placeTree(x + Math.sign(x2 - x1) * step * 0.5, z + outward * 3.4, i + 2);
+    }
+  };
+  const treeLineZ = (x: number, z1: number, z2: number, outward: number, phase = 0, step = 8.2, layered = true): void => {
+    const count = Math.floor(Math.abs(z2 - z1) / step);
+    for (let i = 0; i <= count; i++) {
+      const z = z1 + Math.sign(z2 - z1) * Math.min(i * step + phase, Math.abs(z2 - z1));
+      placeTree(x, z, i);
+      if (layered) placeTree(x + outward * 3.4, z + Math.sign(z2 - z1) * step * 0.5, i + 2);
+    }
   };
 
-  b.trigger('jurassic_nest_wake', 0, 0, 2.5, 9, 3.8, 9, () => {
-    if (matriarch.dead) return;
-    matriarch.hidden = false;
-    matriarch.active = true;
-    matriarch.rig.root.visible = true;
-    matriarch.state = 'chase';
-    cb.playSfx('boss_roar', 1.25);
-    cb.showBanner('Земля дрожит… Ящер-Мать выходит защищать гнездо!', 'danger');
-    cb.setSubObjective('Одолейте Ящера-Мать и откройте портал возврата');
-    const brood: THREE.Vector3[] = [
-      new THREE.Vector3(-9, 0, -2), new THREE.Vector3(9, 0, -2),
-      new THREE.Vector3(-10, 0, 6), new THREE.Vector3(10, 0, 6),
-      new THREE.Vector3(-4, 0, -12), new THREE.Vector3(4, 0, -12),
-    ];
-    cb.spawnPack?.('stalker', brood, 'jurassic_brood');
-  });
+  // First northbound leg and the eastward bend.
+  treeLineZ(-49, 31, 101, -1);
+  treeLineZ(-27, 31, 101, 1, 4.1);
+  treeLineX(31, -49, 49, -1);
+  treeLineX(53, -49, 49, 1, 4.1);
+  // Second southbound leg and the westward bend.
+  treeLineZ(27, -7, 53, -1, 2.0);
+  treeLineZ(49, -7, 53, 1, 6.1);
+  treeLineX(-11, -49, 49, -1, 4.1);
+  treeLineX(11, -49, 49, 1);
+  // Final northbound leg to the exit portal.
+  treeLineZ(-49, -55, 11, -1, 6.1);
+  treeLineZ(-27, -55, 11, 1, 2.0);
+
+  // Distant forest curtain: no brick perimeter, just a wooded horizon around the playable trail.
+  treeLineZ(-60, -72, 108, -1, 3.0, 14, false);
+  treeLineZ(60, -72, 108, 1, 7.0, 14, false);
+  treeLineX(-72, -62, 62, -1, 2.0, 14, false);
+  treeLineX(108, -62, 62, 1, 6.0, 14, false);
+
+  // Luminous jungle markers, old standing stones and a readable arrival sign.
+  b.sign(-38, 3.0, 91, Math.PI, 'ТРОПА ЗАТЕРЯННОЙ ДОЛИНЫ', 'ᛞ', '#b6ed8a', 2.2, 0);
+  for (const [x, z] of [[-45, 60], [-31, 60], [31, 42], [45, 42], [31, 8], [45, 8], [-31, 0], [-45, 0]] as const) {
+    b.brazier(x, 0, z, 0x76e879, true);
+  }
+  for (const [x, z, h] of [[-57, 77, 7], [-19, 75, 5], [20, 27, 6], [57, -22, 8], [-19, -38, 5], [8, 75, 6]] as const) {
+    b.pillar(x, 0, z, 1.1, h, 'moss_stone');
+  }
+  b.floorRune(-38, 0.07, 42, 'acid', 'I', 3.4);
+  b.floorRune(38, 0.07, 0, 'acid', 'II', 3.4);
+  b.ambientMotes(0xb5ed64, 190, 100, 11);
+
+  const portalX = -38;
+  const portalZ = -61;
+  b.setPortal(portalX, 0, portalZ, 0, 6, 'void', 0.9);
+  b.sign(portalX, 3.0, portalZ + 4, 0, 'ПОРТАЛ В ЗАЛ КНИГИ', 'ᛟ', '#a8f080', 2.0, 0);
+
+  const supplies: [number, number, 'health' | 'mana_flask'][] = [
+    [-38, 72, 'health'], [-38, 31, 'mana_flask'], [38, 32, 'health'], [38, 12, 'mana_flask'],
+    [10, 0, 'health'], [-38, -5, 'mana_flask'], [-38, -17, 'health'],
+  ];
+  for (const [x, z, kind] of supplies) {
+    if (kind === 'health') b.pickup({ kind, amount: 45, pos: new THREE.Vector3(x, 0.06, z), label: 'Джунглевые ягоды' });
+    else b.pickup({ kind, amount: 55, pos: new THREE.Vector3(x, 0.06, z), label: 'Кристалл маны' });
+  }
+
+  const createMatriarch = (name: string, x: number, z: number, hp: number, sealId: string): ReturnType<LevelBuilder['stalkerGuard']> => {
+    const boss = b.stalkerGuard(x, 0, z, hp, `jurassic_${sealId}`, 2.25);
+    boss.isBoss = true;
+    boss.bossKind = 'lizard_mother';
+    boss.damage = 32;
+    boss.speed = 3.6;
+    boss.resistances = ['physical'];
+    boss.active = false;
+    boss.hidden = true;
+    boss.rig.root.visible = false;
+    boss.getBossHud = (): BossHudInfo | null => boss.dead || !boss.active ? null : ({
+      id: boss.id,
+      kind: 'lizard_mother',
+      name,
+      subtitle: 'Матриарх джунглей',
+      hp: boss.hp,
+      maxHp: boss.maxHp,
+      resistances: boss.resistances,
+      stateLabel: boss.hp < boss.maxHp * 0.3 ? 'В ярости и защищает тропу!' : 'Страж прохода',
+    });
+    boss.onDeath = () => {
+      cb.addPortalSeal(sealId);
+      cb.showBanner(`${name} повержена. Тропа дальше свободна.`, 'success');
+      cb.playSfx('victory', 0.85);
+    };
+    return boss;
+  };
+
+  const wakeEncounter = (
+    id: string,
+    bossList: ReturnType<typeof createMatriarch>[],
+    cx: number,
+    cz: number,
+    w: number,
+    d: number,
+    pack: THREE.Vector3[],
+    title: string,
+    objective: string,
+  ): void => {
+    b.trigger(id, cx, 0, cz, w, 6, d, () => {
+      for (const boss of bossList) {
+        if (boss.dead) continue;
+        boss.hidden = false;
+        boss.active = true;
+        boss.rig.root.visible = true;
+        boss.state = 'chase';
+      }
+      cb.spawnPack?.('stalker', pack, id);
+      cb.playSfx('boss_roar', 1.15);
+      cb.showBanner(title, 'danger');
+      cb.setSubObjective(objective);
+    });
+  };
+
+  // Four single-matriarch encounters, each positioned just before the next 90-degree bend.
+  const boss1 = createMatriarch('Ящер-Мать — Страж первой тропы', -38, 50, 610, 'jurassic_boss_1');
+  const boss2 = createMatriarch('Ящер-Мать — Страж восточной петли', 27, 42, 650, 'jurassic_boss_2');
+  const boss3 = createMatriarch('Ящер-Мать — Страж южной петли', 38, 8, 690, 'jurassic_boss_3');
+  const boss4 = createMatriarch('Ящер-Мать — Страж западной петли', -27, 0, 730, 'jurassic_boss_4');
+  wakeEncounter(
+    'jurassic_encounter_1', [boss1], -38, 59, 18, 12,
+    [new THREE.Vector3(-43, 0, 55), new THREE.Vector3(-33, 0, 55)],
+    'Шорох в кронах! Матриарх преграждает первую тропу.',
+    'Победите матриарха у первого поворота',
+  );
+  wakeEncounter(
+    'jurassic_encounter_2', [boss2], 19, 42, 16, 20,
+    [new THREE.Vector3(15, 0, 37), new THREE.Vector3(20, 0, 47)],
+    'На восточной петле из джунглей выходят ящеры и матриарх.',
+    'Одолейте стража перед вторым поворотом',
+  );
+  wakeEncounter(
+    'jurassic_encounter_3', [boss3], 38, 16, 20, 12,
+    [new THREE.Vector3(33, 0, 18), new THREE.Vector3(43, 0, 18)],
+    'Южный проход сотрясает рёв третьей матриарха.',
+    'Победите стража перед третьим поворотом',
+  );
+  wakeEncounter(
+    'jurassic_encounter_4', [boss4], -19, 0, 16, 20,
+    [new THREE.Vector3(-15, 0, -5), new THREE.Vector3(-21, 0, 5)],
+    'Западная петля охраняется последней матриархом.',
+    'Победите стража перед четвёртым поворотом',
+  );
+
+  // At the end of the fifth leg, both ancient brothers guard the return portal together.
+  const twinA = createMatriarch('Гром — древний брат', -41.5, -34, 860, 'jurassic_boss_5');
+  const twinB = createMatriarch('Иней — древний брат', -34.5, -34, 860, 'jurassic_boss_6');
+  wakeEncounter(
+    'jurassic_final_twins', [twinA, twinB], -38, -23, 20, 12,
+    [new THREE.Vector3(-44, 0, -19), new THREE.Vector3(-32, 0, -19), new THREE.Vector3(-38, 0, -15)],
+    'У портала просыпаются два древних брата-ящера!',
+    'Победите обоих братьев и откройте портал домой',
+  );
 
   return b.finalize(10, {
     fogColor: 0x536b40,
