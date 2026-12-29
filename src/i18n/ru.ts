@@ -472,6 +472,7 @@ export const BESTIARY_TEXT: Record<
   chaos_serpent: { name: 'Змей Хаоса', hp: 100, dmg: '15 огонь / 12 яд', behavior: 'Древний чешуйчатый зверь, опасный вблизи и издали.', weakness: 'lightning', levels: '6, 8' },
   reiver: { name: 'Ривер', hp: 55, dmg: '12 (искра/когти)', behavior: 'Восставший дух из склепов и ледяных чертогов.', weakness: 'fire', levels: '3, 7' },
   skeleton_guard: { name: 'Скелет-страж', hp: 30, dmg: '9 (клинок)', behavior: 'Костяной слуга, призываемый Железным личом.', weakness: 'holy', levels: '5' },
+  monkey: { name: 'Кроновая обезьяна', hp: 28, dmg: '13 (прыжок) / 10 (кокос)', behavior: 'Юрко мечется по кронам, прыгает на героя и возвращается на пальму; отдельные особи бросают кокосы.', weakness: 'fire', levels: 'Бонус: Долина' },
 };
 
 export const BOSS_TEXT: Record<

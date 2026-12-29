@@ -41,7 +41,8 @@ export type EnemyKind =
   | 'wendigo'
   | 'chaos_serpent'
   | 'reiver'
-  | 'skeleton_guard';
+  | 'skeleton_guard'
+  | 'monkey';
 
 export type BossKind =
   | 'maulotaur'

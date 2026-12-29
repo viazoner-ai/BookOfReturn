@@ -271,6 +271,66 @@ export function createEnemyRig(kind: EnemyKind): ArticulatedRig {
   };
 
   switch (kind) {
+    case 'monkey': {
+      const rig = makeBaseRig('biped_agile');
+      const fur = track(rig, mat(0x734326, 0.92));
+      const face = track(rig, mat(0xe2ae72, 0.78));
+      const eyes = new THREE.MeshBasicMaterial({ color: 0xffd34d });
+      const torso = new THREE.Group();
+      torso.position.y = 0.88;
+      rig.torso = torso;
+      rig.torsoBaseY = 0.88;
+      const chest = new THREE.Mesh(new THREE.SphereGeometry(0.34, 9, 7), fur);
+      chest.scale.set(0.85, 1.2, 0.72);
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.23, 8, 6), face);
+      belly.position.set(0, -0.12, 0.17);
+      belly.scale.set(0.78, 1.05, 0.45);
+      const head = new THREE.Group();
+      head.position.set(0, 0.42, 0.12);
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.29, 9, 7), fur);
+      skull.scale.set(1.0, 0.95, 0.9);
+      const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), face);
+      muzzle.position.set(0, -0.1, 0.22);
+      muzzle.scale.set(1, 0.72, 0.8);
+      const eyeGeo = new THREE.SphereGeometry(0.035, 6, 5);
+      for (const side of [-1, 1]) {
+        const eye = new THREE.Mesh(eyeGeo, eyes);
+        eye.position.set(side * 0.105, 0.035, 0.245);
+        head.add(eye);
+      }
+      const earGeo = new THREE.SphereGeometry(0.09, 7, 5);
+      for (const side of [-1, 1]) {
+        const ear = new THREE.Mesh(earGeo, face);
+        ear.position.set(side * 0.27, 0.02, 0.0);
+        head.add(ear);
+      }
+      head.add(skull, muzzle);
+      torso.add(chest, belly, head);
+      rig.head = head;
+      const limb = (x: number, y: number, length: number, material: THREE.Material, radius: number): THREE.Group => {
+        const g = new THREE.Group();
+        g.position.set(x, y, 0);
+        const part = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 4, 6), material);
+        part.position.y = -length * 0.48;
+        g.add(part);
+        torso.add(g);
+        return g;
+      };
+      rig.leftArm = limb(-0.34, 0.24, 0.56, fur, 0.085);
+      rig.rightArm = limb(0.34, 0.24, 0.56, fur, 0.085);
+      rig.legs.push({ pivot: limb(-0.19, -0.38, 0.5, fur, 0.09), phase: 0, amp: 0.75 });
+      rig.legs.push({ pivot: limb(0.19, -0.38, 0.5, fur, 0.09), phase: Math.PI, amp: 0.75 });
+      const tail = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 6, 12, Math.PI * 1.65), fur);
+      tail.position.set(0, -0.12, -0.34);
+      tail.rotation.x = Math.PI * 0.45;
+      torso.add(tail);
+      rig.tail.push(tail);
+      rig.body.add(torso);
+      rig.shadow = addContactShadow(rig.root, 0.48);
+      const hb = attachMiniHpBar(rig.root, 2.25, 0.72);
+      rig.hpBarBg = hb.bg; rig.hpBarFill = hb.fill;
+      return rig;
+    }
     case 'stalker': {
       // Agile reptilian raptor-beast with hinged jaw, dorsal spines, 3-seg whipping tail & clawed legs
       const rig = makeBaseRig('raptor');
@@ -1614,19 +1674,33 @@ export function createTreeMesh(variant: 'oak' | 'giant_oak' | 'dead' | 'palm' | 
   const barkMat = textures.getMaterial('bark', 1, 2);
 
   if (variant === 'palm') {
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.36, 6.2, 7), barkMat);
-    trunk.position.y = 3.1;
-    trunk.rotation.z = 0.06;
-    trunk.castShadow = true;
-    g.add(trunk);
-    const leafMat = mat(0x3f8a36, 0.7);
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2;
-      const frond = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 2.6), leafMat);
-      frond.position.set(Math.sin(a) * 1.2, 6.05, Math.cos(a) * 1.2);
-      frond.rotation.y = a;
-      frond.rotation.x = 0.38;
+    // Slightly bowed trunk and a broad crown of tapered, arching fronds, with visible coconuts.
+    const trunkMat = textures.getMaterial('bark', 1, 2);
+    for (let i = 0; i < 5; i++) {
+      const h = 1.28;
+      const segment = new THREE.Mesh(new THREE.CylinderGeometry(0.2 - i * 0.012, 0.29 - i * 0.012, h, 8), trunkMat);
+      segment.position.set(0.045 * i, 0.64 + i * h, 0);
+      segment.rotation.z = -0.035;
+      segment.castShadow = true;
+      g.add(segment);
+    }
+    const leafMats = [mat(0x287b38, 0.72), mat(0x3c9a42, 0.68), mat(0x75ae42, 0.74)];
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      const length = 3.1 + (i % 3) * 0.28;
+      const frond = new THREE.Mesh(new THREE.ConeGeometry(0.24, length, 5), leafMats[i % leafMats.length]);
+      frond.position.set(0.25 + Math.sin(a) * 1.25, 6.25 - (i % 3) * 0.12, Math.cos(a) * 1.25);
+      frond.rotation.set(0.8 * Math.cos(a), a, -0.8 * Math.sin(a));
+      frond.scale.set(1, 1, 0.24);
+      frond.castShadow = true;
       g.add(frond);
+    }
+    const coconut = mat(0x57351f, 0.9);
+    for (const [x, z] of [[-0.22, 0], [0.22, 0.02], [0, 0.22]] as const) {
+      const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), coconut);
+      fruit.position.set(0.22 + x, 5.8, z);
+      fruit.castShadow = true;
+      g.add(fruit);
     }
     return g;
   }

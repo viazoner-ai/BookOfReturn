@@ -38,7 +38,8 @@ export interface EnemyArchetype {
     | 'fireball'
     | 'bishop'
     | 'ice_bolt'
-    | 'serpent';
+    | 'serpent'
+    | 'coconut';
 }
 
 export interface CombatContext {
@@ -156,6 +157,10 @@ export class Enemy {
   public style: EnemyArchetype['style'];
   public state: EnemyState = 'idle';
   public stateTimer = 0;
+  public monkeyMode: 'perch' | 'pounce' | 'return' = 'perch';
+  public monkeyTimer = 0;
+  public monkeyStart = new THREE.Vector3();
+  public monkeyTarget = new THREE.Vector3();
   public cdTimer = 0.6;
   public specialTimer = 4.0;
   public burnTimer = 0;
@@ -589,6 +594,10 @@ export class Enemy {
       }
       return;
     }
+    if (this.kind === 'monkey') {
+      this.updateMonkey(dt, ctx);
+      return;
+    }
     if (Math.abs(this.rig.root.scale.x - this.baseScale) > 0.01) {
       const s = THREE.MathUtils.lerp(this.rig.root.scale.x, this.baseScale, Math.min(1, dt * 10));
       this.rig.root.scale.setScalar(s);
@@ -806,6 +815,83 @@ export class Enemy {
     this.applyRigAnim(ctx, actualSpeed / Math.max(1.5, this.speed), teleAmt, 0, floorOffset);
   }
 
+  protected updateMonkey(dt: number, ctx: CombatContext): void {
+    if (!this.updateCommonTimers(dt, ctx)) return;
+    const toPlayer = new THREE.Vector3().subVectors(ctx.playerPos, this.pos);
+    const hDist = Math.hypot(toPlayer.x, toPlayer.z);
+    const isThrower = this.tag === 'coconut_thrower';
+    let actualSpeed = 0;
+    this.animPhase += dt * (this.monkeyMode === 'perch' ? 1.6 : 3.8);
+
+    if (isThrower) {
+      // Coconut-throwers stay high in the canopy and fire in short, readable bursts.
+      this.pos.x = this.homePos.x + Math.sin(ctx.time * 1.3 + this.animPhase) * 0.28;
+      this.pos.y = this.homePos.y + Math.sin(ctx.time * 2.0 + this.animPhase) * 0.18;
+      if (!ctx.playerInvisible && hDist < this.aggroRange && this.cdTimer <= 0 && ctx.physics.hasLineOfSight(this.getCenter(), ctx.playerEye)) {
+        this.turnToward(Math.atan2(toPlayer.x, toPlayer.z), 8, dt);
+        this.performAttack(ctx, toPlayer, hDist);
+        this.cdTimer = this.attackCooldown;
+        this.attackAnim = 1;
+      }
+    } else if (this.monkeyMode === 'perch') {
+      // Quick, deceptive branch-to-branch motion keeps them difficult to track.
+      this.pos.x = this.homePos.x + Math.sin(ctx.time * 1.7 + this.animPhase) * 0.55;
+      this.pos.z = this.homePos.z + Math.cos(ctx.time * 1.35 + this.animPhase) * 0.42;
+      this.pos.y = this.homePos.y + Math.sin(ctx.time * 2.4 + this.animPhase) * 0.18;
+      if (!ctx.playerInvisible && hDist < this.aggroRange && this.cdTimer <= 0) {
+        this.monkeyMode = 'pounce';
+        this.monkeyTimer = 0.68;
+        this.monkeyStart.copy(this.pos);
+        this.monkeyTarget.copy(ctx.playerPos);
+        this.monkeyTarget.y = ctx.playerPos.y + 0.4;
+        this.attackAnim = 0.4;
+        ctx.playSfx('growl', 0.45);
+      }
+    } else if (this.monkeyMode === 'pounce') {
+      if (ctx.playerInvisible) {
+        this.monkeyMode = 'return';
+      } else {
+        this.monkeyTimer = Math.max(0, this.monkeyTimer - dt);
+        const t = 1 - this.monkeyTimer / 0.68;
+        this.pos.lerpVectors(this.monkeyStart, this.monkeyTarget, t);
+        this.pos.y += Math.sin(t * Math.PI) * 2.5;
+        if (this.monkeyTimer <= 0) {
+          const hitDist = this.pos.distanceTo(ctx.playerPos);
+          if (hitDist < 3.0) {
+            const knock = new THREE.Vector3().subVectors(ctx.playerPos, this.monkeyStart).setY(0).normalize();
+            ctx.damagePlayer(this.damage, { knockDir: knock, knockForce: 4.5, attacker: this, isMelee: true });
+            ctx.fx.burst(this.getCenter(), 0xb4e85c, 8, 3.4, 0.4, 0.55);
+            ctx.playSfx('punch', 0.55);
+          }
+          this.monkeyMode = 'return';
+          this.cdTimer = 2.3 + Math.random() * 1.2;
+          this.attackAnim = 1;
+        }
+      }
+    }
+
+    if (this.monkeyMode === 'return') {
+      const back = new THREE.Vector3().subVectors(this.homePos, this.pos);
+      const d = back.length();
+      if (d < 0.45) {
+        this.pos.copy(this.homePos);
+        this.monkeyMode = 'perch';
+      } else {
+        const step = Math.min(d, dt * 17);
+        this.pos.addScaledVector(back.normalize(), step);
+        actualSpeed = step / Math.max(dt, 0.001);
+      }
+    }
+
+    const face = hDist > 0.1 ? Math.atan2(toPlayer.x, toPlayer.z) : this.yaw;
+    if (this.monkeyMode === 'pounce' || isThrower) this.turnToward(face, 8, dt);
+    this.rig.root.position.copy(this.pos);
+    this.rig.body.rotation.y = this.yaw;
+    this.stridePhase += actualSpeed * 2.4 * dt;
+    const floorY = ctx.physics.getFloorHeight(this.pos.x, 0.5, this.pos.z, 0.3);
+    this.applyRigAnim(ctx, actualSpeed / Math.max(1, this.speed), 0, 0, floorY - this.pos.y);
+  }
+
   protected performAttack(ctx: CombatContext, toPlayer: THREE.Vector3, hDist: number): void {
     const origin = this.getCenter();
     const aim = new THREE.Vector3().subVectors(ctx.playerEye, origin);
@@ -907,6 +993,18 @@ export class Enemy {
           element: 'ice',
           color: 0x66e0ff,
           slowSec: 3.0,
+        });
+        break;
+      case 'coconut':
+        ctx.playSfx('punch', 0.55);
+        ctx.spawnProjectile({
+          fromPlayer: false,
+          pos: origin,
+          vel: aim.multiplyScalar(17),
+          damage: this.damage,
+          element: 'physical',
+          color: 0x80502c,
+          radius: 0.42,
         });
         break;
       case 'serpent':

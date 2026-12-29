@@ -25,6 +25,12 @@ const SKELETON_GUARD: EnemyArchetype = {
   weakness: 'holy', secondaryWeakness: 'fire', undead: true, aggroRange: 24, attackRange: 2.3, attackCooldown: 1.1, telegraphSec: 0.3, style: 'melee',
 };
 
+const MONKEY: EnemyArchetype = {
+  kind: 'monkey', hp: 28, damage: 13, speed: 12.5, radius: 0.4, height: 1.55,
+  weakness: 'fire', secondaryWeakness: 'ice', flying: true, hoverHeight: 5.1,
+  aggroRange: 11, attackRange: 18, attackCooldown: 2.2, telegraphSec: 0.22, style: 'coconut',
+};
+
 export const ENEMY_ARCHETYPES: Record<EnemyKind, EnemyArchetype> = {
   stalker: STALKER,
   ettin: ETTIN,
@@ -41,6 +47,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyKind, EnemyArchetype> = {
   chaos_serpent: CHAOS_SERPENT,
   reiver: REIVER,
   skeleton_guard: SKELETON_GUARD,
+  monkey: MONKEY,
 };
 
 export function createEnemy(kind: EnemyKind, pos: THREE.Vector3, tag?: string): Enemy {

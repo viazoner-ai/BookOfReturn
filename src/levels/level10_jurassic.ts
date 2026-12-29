@@ -98,6 +98,80 @@ export function buildLevel10(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLe
   ];
   for (const [x, z, kind] of desertTrees) b.tree(x, 0, z, kind);
 
+  // Living details beyond the walking lane: low scrub, tough grass, shallow pools, and dune hummocks.
+  const shrubMats = [0x477336, 0x68823a, 0x365f32].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.96 }));
+  const tuftMat = new THREE.MeshStandardMaterial({ color: 0x9b9a45, roughness: 1 });
+  const poolMat = new THREE.MeshStandardMaterial({ color: 0x4b9b8a, roughness: 0.26, metalness: 0.08, transparent: true, opacity: 0.78 });
+  const addScrub = (x: number, z: number, size: number): void => {
+    const bush = new THREE.Group();
+    for (let i = 0; i < 3; i++) {
+      const blob = new THREE.Mesh(new THREE.DodecahedronGeometry(size * (0.38 + i * 0.04), 0), shrubMats[i]);
+      blob.position.set((i - 1) * size * 0.38, size * (0.35 + (i % 2) * 0.16), (i % 2 ? 1 : -1) * size * 0.18);
+      blob.scale.y = 0.58;
+      bush.add(blob);
+    }
+    bush.position.set(x, 0, z);
+    b.group.add(bush);
+  };
+  const scrubSpots: [number, number, number][] = [
+    [-55, -42, 2.2], [-56, 12, 2.6], [-54, 68, 2.4], [-26, 105, 2.3], [-2, 106, 2.7],
+    [29, 105, 2.1], [55, 76, 2.5], [55, 8, 2.0], [55, -26, 2.8], [24, -75, 2.4], [-8, -75, 2.0],
+  ];
+  for (const [x, z, size] of scrubSpots) {
+    addScrub(x, z, size);
+    for (let i = 0; i < 4; i++) {
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.13 + (i % 2) * 0.06, 0.9 + (i % 3) * 0.2, 4), tuftMat);
+      blade.position.set(x + (i - 1.5) * 0.35, 0.45, z + ((i * 7) % 3 - 1) * 0.28);
+      blade.rotation.z = (i - 1.5) * 0.18;
+      b.group.add(blade);
+    }
+  }
+  for (const [x, z, rx, rz] of [[-54, -4, 3.6, 2.2], [55, 55, 3.2, 2.0], [1, 106, 2.8, 1.8]] as const) {
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 18), poolMat);
+    pool.rotation.x = -Math.PI * 0.5;
+    pool.position.set(x, 0.035, z);
+    pool.scale.set(rx, rz, 1);
+    b.group.add(pool);
+  }
+  for (const [x, z, radius, height] of [[-55, 45, 4, 1.7], [54, -58, 5, 2.1], [55, -6, 3.6, 1.4], [-55, -68, 3.8, 1.5]] as const) {
+    const dune = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), new THREE.MeshStandardMaterial({ color: 0xc79c56, roughness: 1 }));
+    dune.position.set(x, height * 0.45, z);
+    dune.scale.set(radius, height, radius * 0.75);
+    dune.receiveShadow = true;
+    b.group.add(dune);
+  }
+
+  // Roaming reptiles are present from the start; these are not tied to encounter triggers.
+  const roamingRaptors: [number, number][] = [
+    [-42, -20], [-42, 5], [-42, 64], [-14, 65], [-14, -24],
+    [14, -40], [14, 12], [14, 66], [42, 62], [42, -4],
+  ];
+  for (const [x, z] of roamingRaptors) b.enemy('stalker', x, 0, z, 'jurassic_roamer');
+
+  // Canopy patrols perch on both sides of the trail. Jumpers pounce and retreat; others rain coconuts.
+  const treeMonkeys: [number, number, boolean][] = [
+    [-47.5, -18, false], [-36.5, 27, false], [-47.5, 73, true], [-36.5, 82, false],
+    [-19.5, 58, true], [-8.5, -34, false], [-19.5, -4, false], [8.5, 24, true],
+    [19.5, -38, false], [8.5, 74, false], [36.5, 42, true], [47.5, -21, false],
+    [36.5, 78, false], [47.5, 58, true],
+  ];
+  for (const [x, z, throwsCoconuts] of treeMonkeys) {
+    b.enemy('monkey', x, 5.2, z, throwsCoconuts ? 'coconut_thrower' : 'canopy_pouncer');
+  }
+
+  const surpriseWave = (id: string, x: number, z: number, step: number, title: string): void => {
+    b.trigger(id, x, 0, z, 12, 6, 12, () => {
+      const positions = Array.from({ length: 4 }, (_, i) => new THREE.Vector3(x + ((i % 2) ? 4.2 : -4.2), 0, z + (i < 2 ? -step : step)));
+      cb.spawnPack?.('stalker', positions.slice(0, 2), `${id}_raptors`);
+      cb.spawnPack?.('ophidian', positions.slice(2), `${id}_ophidians`);
+      cb.playSfx('boss_roar', 0.72);
+      cb.showBanner(title, 'danger');
+    });
+  };
+  surpriseWave('jurassic_ambush_a', -14, 73, 5, 'Шорох в лианах! Засада на тропе!');
+  surpriseWave('jurassic_ambush_b', 14, -36, 5, 'Из зарослей выскакивает вторая стая!');
+  surpriseWave('jurassic_ambush_c', 42, 66, 5, 'Кроны взрываются движением — новая волна!');
+
   // Luminous jungle markers, old standing stones and a readable arrival sign.
   b.sign(-38, 3.0, 91, Math.PI, 'ТРОПА ЗАТЕРЯННОЙ ДОЛИНЫ', 'ᛞ', '#b6ed8a', 2.2, 0);
   b.ambientMotes(0xb5ed64, 150, 110, 12);
