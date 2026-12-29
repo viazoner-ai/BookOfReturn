@@ -114,8 +114,10 @@ export function buildLevel10(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLe
     b.group.add(bush);
   };
   const scrubSpots: [number, number, number][] = [
-    [-55, -42, 2.2], [-56, 12, 2.6], [-54, 68, 2.4], [-26, 105, 2.3], [-2, 106, 2.7],
-    [29, 105, 2.1], [55, 76, 2.5], [55, 8, 2.0], [55, -26, 2.8], [24, -75, 2.4], [-8, -75, 2.0],
+    [-55, -68, 2.0], [-55, -42, 2.2], [-56, -18, 2.1], [-56, 12, 2.6], [-57, 40, 1.9], [-54, 68, 2.4], [-55, 94, 2.1],
+    [-38, 106, 2.0], [-26, 105, 2.3], [-2, 106, 2.7], [18, 106, 2.1], [29, 105, 2.1], [50, 105, 2.4],
+    [55, 82, 2.1], [55, 58, 2.5], [56, 32, 1.9], [55, 8, 2.0], [56, -15, 2.2], [55, -38, 2.8], [54, -62, 2.2],
+    [24, -75, 2.4], [0, -75, 2.0], [-20, -75, 2.3],
   ];
   for (const [x, z, size] of scrubSpots) {
     addScrub(x, z, size);
@@ -155,14 +157,28 @@ export function buildLevel10(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLe
     [19.5, -38, false], [8.5, 74, false], [36.5, 42, true], [47.5, -21, false],
     [36.5, 78, false], [47.5, 58, true],
   ];
-  for (const [x, z, throwsCoconuts] of treeMonkeys) {
+  const palmSites: THREE.Vector3[] = [];
+  const plantedPalmKeys = new Set<string>();
+  for (const [x, z] of treeMonkeys) {
     const laneCenter = [-42, -14, 14, 42].reduce((nearest, value) => Math.abs(value - x) < Math.abs(nearest - x) ? value : nearest);
     const trunkOffset = Math.sign(laneCenter - x) * 0.22;
-    // Their escape route is only ever to another coconut palm, never to a generic tree.
-    for (const palmZ of [z - 7.6, z, z + 7.6]) b.tree(x, 0, palmZ, 'palm', false);
-    const monkey = b.enemy('monkey', x + trunkOffset, 5.2, z, throwsCoconuts ? 'coconut_thrower' : 'canopy_pouncer');
+    // Build a connected chain of coconut palms; every evasive leap destination has a real palm trunk.
+    for (const palmZ of [z - 7.6, z, z + 7.6]) {
+      const palmKey = `${x.toFixed(1)}:${palmZ.toFixed(1)}`;
+      if (!plantedPalmKeys.has(palmKey)) {
+        plantedPalmKeys.add(palmKey);
+        b.tree(x, 0, palmZ, 'palm', false);
+      }
+      palmSites.push(new THREE.Vector3(x + trunkOffset, trunkOffset, palmZ));
+    }
+  }
+  for (let i = 0; i < treeMonkeys.length; i++) {
+    const [x, z, throwsCoconuts] = treeMonkeys[i];
+    const site = palmSites[i * 3 + 1];
+    const monkey = b.enemy('monkey', site.x, 5.2, site.z, throwsCoconuts ? 'coconut_thrower' : 'canopy_pouncer');
     monkey.monkeyTreePos.set(x, 0, z);
-    monkey.monkeyTrunkOffset = trunkOffset;
+    monkey.monkeyTrunkOffset = site.y;
+    monkey.monkeyPalmSites = palmSites.map((palm) => palm.clone());
     monkey.homePos.copy(monkey.pos);
   }
 

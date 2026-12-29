@@ -164,6 +164,9 @@ export class Enemy {
   public monkeyTarget = new THREE.Vector3();
   public monkeyTreePos = new THREE.Vector3();
   public monkeyTrunkOffset = 0;
+  /** Palm perches only: x=perch X, y=signed trunk offset, z=perch Z. */
+  public monkeyPalmSites: THREE.Vector3[] = [];
+  public monkeyTargetTrunkOffset = 0;
   public cdTimer = 0.6;
   public specialTimer = 4.0;
   public burnTimer = 0;
@@ -819,6 +822,24 @@ export class Enemy {
     this.applyRigAnim(ctx, actualSpeed / Math.max(1.5, this.speed), teleAmt, 0, floorOffset);
   }
 
+  protected chooseMonkeyPalm(ctx: CombatContext): THREE.Vector3 | null {
+    const current = new THREE.Vector3(this.homePos.x, 0, this.homePos.z);
+    const candidates = this.monkeyPalmSites.filter((site) => {
+      const d = Math.hypot(site.x - current.x, site.z - current.z);
+      return d > 2.5 && d < 10.5;
+    });
+    if (!candidates.length) return null;
+    return candidates.reduce((best, site) => {
+      const distance = Math.hypot(site.x - this.pos.x, site.z - this.pos.z);
+      const heroDistance = Math.hypot(site.x - ctx.playerPos.x, site.z - ctx.playerPos.z);
+      const bestDistance = Math.hypot(best.x - this.pos.x, best.z - this.pos.z);
+      const bestHeroDistance = Math.hypot(best.x - ctx.playerPos.x, best.z - ctx.playerPos.z);
+      const score = distance + Math.max(0, 8 - heroDistance) * 2.2 + Math.random() * 1.4;
+      const bestScore = bestDistance + Math.max(0, 8 - bestHeroDistance) * 2.2;
+      return score < bestScore ? site : best;
+    });
+  }
+
   protected updateMonkey(dt: number, ctx: CombatContext): void {
     if (!this.updateCommonTimers(dt, ctx)) return;
     const toPlayer = new THREE.Vector3().subVectors(ctx.playerPos, this.pos);
@@ -830,13 +851,22 @@ export class Enemy {
 
     // A near miss or a hit triggers a fast leap to the next palm along the same tree wall.
     if (this.monkeyEvadePending && this.monkeyMode !== 'evade') {
-      const direction = this.monkeyTreePos.z >= ctx.playerPos.z ? 1 : -1;
-      this.monkeyStart.copy(this.pos);
-      this.monkeyTarget.set(this.homePos.x, baseY, this.monkeyTreePos.z + direction * 7.6);
-      this.monkeyTimer = 0.62;
-      this.monkeyMode = 'evade';
+      const nextPalm = this.chooseMonkeyPalm(ctx);
       this.monkeyEvadePending = false;
-      ctx.playSfx('teleport', 0.35);
+      if (nextPalm) {
+        this.monkeyStart.copy(this.pos);
+        this.monkeyTarget.set(nextPalm.x, baseY, nextPalm.z);
+        this.monkeyTargetTrunkOffset = nextPalm.y;
+        this.monkeyTimer = 0.62;
+        this.monkeyMode = 'evade';
+        ctx.playSfx('teleport', 0.35);
+      } else {
+        // No coconut palm close enough: cling to the nearest trunk/foliage and freeze instead of climbing a wrong tree.
+        this.monkeyMode = 'crouch';
+        this.monkeyTimer = 2.4;
+        this.pos.copy(this.homePos);
+        this.pos.y += 0.82;
+      }
     }
 
     if (this.monkeyMode === 'perch' || this.monkeyMode === 'crouch') {
@@ -914,8 +944,14 @@ export class Enemy {
         this.attackAnim = 0.5;
       } else if (this.monkeyTimer <= 0 || ctx.playerInvisible) {
         this.monkeyMode = 'ground_escape';
-        const sign = this.homePos.z >= ctx.playerPos.z ? 1 : -1;
-        this.monkeyTarget.set(this.homePos.x, 0.35, this.homePos.z + sign * 7.6);
+        const nextPalm = this.chooseMonkeyPalm(ctx);
+        if (nextPalm) {
+          this.monkeyTarget.set(nextPalm.x, 0.35, nextPalm.z);
+          this.monkeyTargetTrunkOffset = nextPalm.y;
+        } else {
+          this.monkeyTarget.set(this.homePos.x, 0.35, this.homePos.z);
+          this.monkeyTargetTrunkOffset = this.monkeyTrunkOffset;
+        }
       } else {
         const chase = new THREE.Vector3(ctx.playerPos.x - this.pos.x, 0, ctx.playerPos.z - this.pos.z).normalize();
         this.pos.addScaledVector(chase, dt * 7.8);
@@ -935,8 +971,14 @@ export class Enemy {
           ctx.playSfx('punch', 0.55);
         }
         this.monkeyMode = 'ground_escape';
-        const sign = this.homePos.z >= ctx.playerPos.z ? 1 : -1;
-        this.monkeyTarget.set(this.homePos.x, 0.35, this.homePos.z + sign * 7.6);
+        const nextPalm = this.chooseMonkeyPalm(ctx);
+        if (nextPalm) {
+          this.monkeyTarget.set(nextPalm.x, 0.35, nextPalm.z);
+          this.monkeyTargetTrunkOffset = nextPalm.y;
+        } else {
+          this.monkeyTarget.set(this.homePos.x, 0.35, this.homePos.z);
+          this.monkeyTargetTrunkOffset = this.monkeyTrunkOffset;
+        }
         this.cdTimer = 2.2 + Math.random() * 1.2;
         this.attackAnim = 1;
       }
@@ -949,6 +991,7 @@ export class Enemy {
         this.monkeyStart.copy(this.pos);
         this.homePos.copy(this.monkeyTarget);
         this.homePos.y = baseY;
+        this.monkeyTrunkOffset = this.monkeyTargetTrunkOffset;
         this.monkeyTreePos.set(this.homePos.x - this.monkeyTrunkOffset, 0, this.homePos.z);
         this.monkeyTarget.copy(this.homePos);
         this.monkeyTimer = 0.95;
@@ -968,6 +1011,7 @@ export class Enemy {
       if (this.monkeyTimer <= 0) {
         this.pos.copy(this.monkeyTarget);
         this.homePos.copy(this.monkeyTarget);
+        this.monkeyTrunkOffset = this.monkeyTargetTrunkOffset;
         this.monkeyTreePos.set(this.monkeyTarget.x - this.monkeyTrunkOffset, 0, this.monkeyTarget.z);
         this.monkeyMode = 'perch';
         this.monkeyTimer = 2.0 + Math.random() * 2.5;
