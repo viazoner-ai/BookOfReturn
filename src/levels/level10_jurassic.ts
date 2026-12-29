@@ -13,14 +13,50 @@ export function buildLevel10(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLe
   b.initialObjective = 'Пройдите по широкой тропе-змейке, победите четырёх матриархов и братьев-ящеров у портала.';
 
   // A continuous grassy floor supports the whole forest, while the dirt road guides the player through it.
-  b.floor(0, 0, 18, 128, 190, 'grass', 'grass');
+  b.floor(0, 0, 18, 128, 190, 'sand', 'sand', 1, null);
   b.zone(0, 0, 18, 128, 190, 18, 'grass', 'Тропа Затерянной долины');
   const pathTop = 0.055;
-  b.floor(-38, pathTop, 67, 16, 54, 'bone_dirt', 'grass', 0.11, null);
-  b.floor(0, pathTop, 42, 88, 16, 'bone_dirt', 'grass', 0.11, null);
-  b.floor(38, pathTop, 21, 16, 58, 'bone_dirt', 'grass', 0.11, null);
-  b.floor(0, pathTop, 0, 88, 16, 'bone_dirt', 'grass', 0.11, null);
-  b.floor(-38, pathTop, -22, 16, 58, 'bone_dirt', 'grass', 0.11, null);
+  b.floor(-38, pathTop, 67, 16, 54, 'sand', 'sand', 0.11, null);
+  b.floor(0, pathTop, 42, 88, 16, 'sand', 'sand', 0.11, null);
+  b.floor(38, pathTop, 21, 16, 58, 'sand', 'sand', 0.11, null);
+  b.floor(0, pathTop, 0, 88, 16, 'sand', 'sand', 0.11, null);
+  b.floor(-38, pathTop, -22, 16, 58, 'sand', 'sand', 0.11, null);
+
+  // Dense palm-and-vine maze walls: continuous hidden colliders close gaps between trunks,
+  // while matching wall strips make the labyrinth legible on the minimap.
+  const palmBarrierX = (x: number, z1: number, z2: number): void => {
+    const lo = Math.min(z1, z2), hi = Math.max(z1, z2);
+    const length = hi - lo;
+    physics.addBox(x, 3.1, (lo + hi) * 0.5, 1.35, 6.2, length, 'wood');
+    b.fakeMapWall(x - 0.675, lo, 1.35, length);
+    for (let z = lo + 0.8, i = 0; z < hi; z += 2.15, i++) {
+      b.tree(x + (i % 2 ? 0.35 : -0.35), 0, z, i % 4 === 0 ? 'palm' : 'swamp');
+    }
+  };
+  const palmBarrierZ = (z: number, x1: number, x2: number): void => {
+    const lo = Math.min(x1, x2), hi = Math.max(x1, x2);
+    const length = hi - lo;
+    physics.addBox((lo + hi) * 0.5, 3.1, z, length, 6.2, 1.35, 'wood');
+    b.fakeMapWall(lo, z - 0.675, length, 1.35);
+    for (let x = lo + 0.8, i = 0; x < hi; x += 2.15, i++) {
+      b.tree(x, 0, z + (i % 2 ? 0.35 : -0.35), i % 4 === 0 ? 'palm' : 'swamp');
+    }
+  };
+  // Outer edges and inner dividers of the winding route; intersections remain open only at the bends.
+  for (const x of [-47.2, -28.8]) palmBarrierX(x, 52, 102);
+  palmBarrierZ(33.2, -48, 48);
+  palmBarrierZ(50.8, -48, 26);
+  palmBarrierZ(50.8, 49, 48);
+  for (const x of [27.2, 48.8]) palmBarrierX(x, -7, 32);
+  palmBarrierZ(-8.8, -48, -47);
+  palmBarrierZ(-8.8, -29, 27);
+  palmBarrierZ(-8.8, 49, 48);
+  palmBarrierZ(8.8, -48, -47);
+  palmBarrierZ(8.8, -29, 27);
+  palmBarrierZ(8.8, 49, 48);
+  for (const x of [-47.2, -28.8]) palmBarrierX(x, -56, -9);
+  // A short offset divider forms a side spur/dead end beside the southern bend.
+  palmBarrierZ(-19.2, -48, -8);
 
   // Place staggered tree rows. Their overlapping canopies read as jungle walls, but the road stays ~20m wide.
   const placedTrees = new Set<string>();
@@ -28,7 +64,7 @@ export function buildLevel10(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLe
     const key = `${Math.round(x * 10)}:${Math.round(z * 10)}`;
     if (placedTrees.has(key)) return;
     placedTrees.add(key);
-    const variant = i % 5 === 0 ? 'giant_oak' : i % 2 === 0 ? 'swamp' : 'oak';
+    const variant = i % 3 === 0 ? 'palm' : 'swamp';
     b.tree(x, 0, z, variant);
   };
   const treeLineX = (z: number, x1: number, x2: number, outward: number, phase = 0, step = 8.2, layered = true): void => {
@@ -191,16 +227,16 @@ export function buildLevel10(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLe
   return b.finalize(10, {
     fogColor: 0x536b40,
     fogDensity: 0.008,
-    skyTop: '#173d2b',
-    skyMid: '#57945b',
-    skyBottom: '#d7bf79',
-    hemiSky: 0xc5e6ba,
-    hemiGround: 0x40382c,
-    hemiIntensity: 1.35,
-    sunColor: 0xffe6a0,
-    sunIntensity: 1.65,
-    sunPos: [-32, 55, -26],
-    ambientColor: 0x9bcf87,
-    ambientIntensity: 0.9,
+    skyTop: '#1685c5',
+    skyMid: '#4ec5e8',
+    skyBottom: '#ffd47a',
+    hemiSky: 0xd8f5ff,
+    hemiGround: 0x78603b,
+    hemiIntensity: 1.65,
+    sunColor: 0xfff0bd,
+    sunIntensity: 2.35,
+    sunPos: [-32, 62, -26],
+    ambientColor: 0xffd18a,
+    ambientIntensity: 1.12,
   });
 }
