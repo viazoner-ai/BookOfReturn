@@ -1602,12 +1602,18 @@ export function animateCreatureRig(rig: ArticulatedRig, p: CreatureAnimParams): 
   rig.body.rotation.z = bodyRoll;
   rig.body.scale.set(1 + fl * 0.05, 1 - fl * 0.05, 1 + fl * 0.05);
 
+  const cobraRise = rig.gait === 'slither' ? THREE.MathUtils.clamp(Math.max(tele, atk), 0, 1) : 1;
+  const slitherBodyHeight = 0.16 + cobraRise * 0.84;
   if (rig.torso) {
     rig.torso.position.y = rig.torsoBaseY + breath * 0.03;
     rig.torso.rotation.x = torsoPitch;
     rig.torso.rotation.y = torsoTwist;
     const bs = 1 + breath * 0.038;
-    rig.torso.scale.set(bs, 1 + breath * 0.02, bs);
+    rig.torso.scale.set(bs, rig.gait === 'slither' ? slitherBodyHeight : 1 + breath * 0.02, bs);
+  }
+  // Ophidian's long body lies flat while it moves; the head telescopes up only to spit like a cobra.
+  if (rig.gait === 'slither' && rig.head) {
+    rig.head.scale.set(1, 1 / slitherBodyHeight, 1);
   }
 
   // 3. Arms (counter-swing with legs, windup, strike, and organic idle sway)

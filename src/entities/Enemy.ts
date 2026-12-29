@@ -142,6 +142,10 @@ export class Enemy {
   public speed: number;
   public radius: number;
   public height: number;
+  public baseHeight: number;
+  public snakeDodgeTimer = 0;
+  public snakeDodgeSign = 1;
+  public snakeDodgePending = false;
   public weakness: ElementType;
   public secondaryWeakness?: ElementType;
   public immunities: ElementType[];
@@ -217,6 +221,7 @@ export class Enemy {
     this.speed = arch.speed;
     this.radius = arch.radius;
     this.height = arch.height;
+    this.baseHeight = arch.height;
     this.weakness = arch.weakness;
     this.secondaryWeakness = arch.secondaryWeakness;
     this.immunities = [...(arch.immunities ?? [])];
@@ -361,6 +366,7 @@ export class Enemy {
     this.flashTimer = 0.12;
     this.flinchTimer = this.isBoss ? 0.1 : 0.24;
     if (this.kind === 'monkey') this.monkeyEvadePending = true;
+    if (this.kind === 'ophidian') this.snakeDodgePending = true;
 
     const fireScale = this.isImmuneTo('fire') ? 0 : this.resistances.includes('fire') ? 0.5 : 1;
     const acidScale = this.isImmuneTo('acid') ? 0 : this.resistances.includes('acid') ? 0.5 : 1;
@@ -610,6 +616,17 @@ export class Enemy {
       this.rig.root.scale.setScalar(s);
     }
     if (!this.updateCommonTimers(dt, ctx)) return;
+    if (this.kind === 'ophidian') {
+      const cobraRaised = this.state === 'telegraph' || this.attackAnim > 0.08;
+      this.height = cobraRaised ? this.baseHeight : 0.82;
+      this.snakeDodgeTimer = Math.max(0, this.snakeDodgeTimer - dt);
+      if (this.snakeDodgePending) {
+        this.snakeDodgePending = false;
+        this.snakeDodgeTimer = 0.72;
+        this.snakeDodgeSign *= -1;
+        this.specialTimer = 2.4;
+      }
+    }
 
     const slowM = this.getSpeedMult();
     const effSpeed = this.speed * slowM;
@@ -705,6 +722,11 @@ export class Enemy {
       const dirZ = hDist > 0.01 ? toPlayer.z / hDist : 1;
 
       this.specialTimer -= dt * slowM;
+      if (this.kind === 'ophidian' && this.specialTimer <= 0 && canSee && hDist < 18) {
+        this.specialTimer = 2.8 + Math.random() * 1.6;
+        this.snakeDodgeTimer = 0.62;
+        this.snakeDodgeSign *= -1;
+      }
       if (this.style === 'teleport_melee' && this.specialTimer <= 0 && hDist < 16 && hDist > 3.5 && canSee) {
         this.specialTimer = 5.5;
         const backX = ctx.playerPos.x + Math.sin(ctx.playerYaw) * 3.0;
@@ -771,6 +793,11 @@ export class Enemy {
       } else {
         targetVX = -dirZ * effSpeed * 0.48 * this.strafeSign;
         targetVZ = dirX * effSpeed * 0.48 * this.strafeSign;
+      }
+      if (this.kind === 'ophidian' && this.snakeDodgeTimer > 0) {
+        const dodgeSpeed = effSpeed * 1.6 * this.snakeDodgeSign;
+        targetVX += -dirZ * dodgeSpeed;
+        targetVZ += dirX * dodgeSpeed;
       }
       targetVX += sepX;
       targetVZ += sepZ;
@@ -844,7 +871,7 @@ export class Enemy {
     if (!this.updateCommonTimers(dt, ctx)) return;
     const toPlayer = new THREE.Vector3().subVectors(ctx.playerPos, this.pos);
     const hDist = Math.hypot(toPlayer.x, toPlayer.z);
-    const isThrower = this.tag === 'coconut_thrower';
+    const canThrowCoconut = true;
     const baseY = this.homePos.y;
     let actualSpeed = 0;
     this.animPhase += dt * (this.monkeyMode === 'perch' ? 1.8 : 4.3);
@@ -875,27 +902,39 @@ export class Enemy {
       this.pos.x = this.homePos.x;
       this.pos.z = this.homePos.z;
       this.pos.y = baseY + (crouched ? 0.82 : 0);
-      const closeEnough = !ctx.playerInvisible && hDist < this.aggroRange && this.cdTimer <= 0;
+      const closeEnough = !ctx.playerInvisible && hDist < 6.2 && this.cdTimer <= 0;
+      const midRange = !ctx.playerInvisible && crouched && hDist >= 6.2 && hDist < this.attackRange && this.cdTimer <= 0;
       if (closeEnough) {
-        if (isThrower) {
+        // Any canopy monkey can launch a close-range pounce, then flee to another palm.
+        this.monkeyMode = 'pounce';
+        this.monkeyTimer = 0.64;
+        this.monkeyStart.copy(this.pos);
+        this.monkeyTarget.copy(ctx.playerPos);
+        this.monkeyTarget.y = ctx.playerPos.y + 0.35;
+        this.attackAnim = 0.5;
+        ctx.playSfx('growl', 0.45);
+      } else if (midRange && canThrowCoconut) {
+        const crownEye = new THREE.Vector3(this.pos.x, Math.max(this.pos.y + 3.8, 8.8), this.pos.z);
+        if (ctx.physics.hasLineOfSight(crownEye, ctx.playerEye)) {
+          // It sits in the palm crown and throws with its forepaws, then retreats out of sight.
           this.turnToward(Math.atan2(toPlayer.x, toPlayer.z), 9, dt);
           this.performAttack(ctx, toPlayer, hDist);
           this.cdTimer = this.attackCooldown;
           this.attackAnim = 1;
-          this.monkeyMode = 'climb_down';
-          this.monkeyStart.copy(this.pos);
-          this.monkeyTarget.copy(this.pos);
-          this.monkeyTarget.y = 2.0;
-          this.monkeyTimer = 0.85;
-        } else {
-          // Spring straight from the palm to the hero; it never walks upright on two legs.
-          this.monkeyMode = 'pounce';
-          this.monkeyTimer = 0.64;
-          this.monkeyStart.copy(this.pos);
-          this.monkeyTarget.copy(ctx.playerPos);
-          this.monkeyTarget.y = ctx.playerPos.y + 0.35;
-          this.attackAnim = 0.5;
-          ctx.playSfx('growl', 0.45);
+          const nextPalm = this.chooseMonkeyPalm(ctx);
+          if (nextPalm && Math.random() < 0.45) {
+            this.monkeyStart.copy(this.pos);
+            this.monkeyTarget.set(nextPalm.x, baseY, nextPalm.z);
+            this.monkeyTargetTrunkOffset = nextPalm.y;
+            this.monkeyTimer = 0.62;
+            this.monkeyMode = 'evade';
+          } else {
+            this.monkeyMode = 'climb_down';
+            this.monkeyStart.copy(this.pos);
+            this.monkeyTarget.copy(this.pos);
+            this.monkeyTarget.y = 2.0;
+            this.monkeyTimer = 0.85;
+          }
         }
       } else {
         this.monkeyTimer = Math.max(0, this.monkeyTimer - dt);
@@ -917,7 +956,7 @@ export class Enemy {
       if (this.monkeyTimer <= 0) {
         this.pos.copy(this.monkeyTarget);
         if (this.monkeyMode === 'climb_down') {
-          if (isThrower) {
+          if (canThrowCoconut) {
             this.monkeyMode = 'climb_up';
             this.monkeyStart.copy(this.pos);
             this.monkeyTarget.copy(this.homePos);
@@ -1024,7 +1063,7 @@ export class Enemy {
       const toTrunkX = this.monkeyTreePos.x - this.pos.x;
       const toTrunkZ = this.monkeyTreePos.z - this.pos.z;
       this.turnToward(Math.atan2(toTrunkX, toTrunkZ), 10, dt);
-    } else if (this.monkeyMode === 'pounce' || (isThrower && this.monkeyMode === 'evade')) {
+    } else if (this.monkeyMode === 'pounce' || this.monkeyMode === 'evade') {
       this.turnToward(face, 8, dt);
     }
     this.rig.root.position.copy(this.pos);
