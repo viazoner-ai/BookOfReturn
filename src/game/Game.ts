@@ -3386,9 +3386,10 @@ export class Game {
     const h = canvas.height;
     const cx = w * 0.5;
     const cy = h * 0.5;
-    const scale = lvl.isBonus ? 2.85 : 2.05;
-    const px = this.player.pos.x;
-    const pz = this.player.pos.z;
+    const wholeJurassicMap = lvl.index === 10;
+    const scale = wholeJurassicMap ? 0.82 : lvl.isBonus ? 2.85 : 2.05;
+    const px = wholeJurassicMap ? 0 : this.player.pos.x;
+    const pz = wholeJurassicMap ? 16 : this.player.pos.z;
 
     ctx.clearRect(0, 0, w, h);
     ctx.save();
@@ -3450,8 +3451,8 @@ export class Game {
       dot(e.pos.x, e.pos.z, e.isBoss ? '#ff2a55' : '#ef4444', e.isBoss ? 4.6 : 2.3);
     }
 
-    // Player arrow
-    ctx.translate(cx, cy);
+    // Player arrow (the Jurassic minimap keeps the complete maze in view rather than recentering).
+    ctx.translate(cx + (this.player.pos.x - px) * scale, cy + (this.player.pos.z - pz) * scale);
     ctx.rotate(-this.player.yaw);
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
@@ -3467,7 +3468,7 @@ export class Game {
     if (!this.level) return '';
     if (this.level.isBonus) {
       if (this.seals.size >= this.level.requiredSeals) {
-        return 'Реликвия ваша! Войдите в фиолетовый портал возврата на севере.';
+        return 'Реликвия ваша! Вернитесь к фиолетовому порталу у выхода из лабиринта.';
       }
       return this.level.initialObjective;
     }
