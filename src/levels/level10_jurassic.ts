@@ -157,7 +157,7 @@ export function buildLevel10(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLe
   ];
   for (const [x, z, throwsCoconuts] of treeMonkeys) {
     const laneCenter = [-42, -14, 14, 42].reduce((nearest, value) => Math.abs(value - x) < Math.abs(nearest - x) ? value : nearest);
-    const trunkOffset = Math.sign(laneCenter - x) * 0.9;
+    const trunkOffset = Math.sign(laneCenter - x) * 0.22;
     // Their escape route is only ever to another coconut palm, never to a generic tree.
     for (const palmZ of [z - 7.6, z, z + 7.6]) b.tree(x, 0, palmZ, 'palm', false);
     const monkey = b.enemy('monkey', x + trunkOffset, 5.2, z, throwsCoconuts ? 'coconut_thrower' : 'canopy_pouncer');

@@ -157,8 +157,8 @@ export class Enemy {
   public style: EnemyArchetype['style'];
   public state: EnemyState = 'idle';
   public stateTimer = 0;
-  public monkeyMode: 'perch' | 'climb_down' | 'ground_run' | 'pounce' | 'ground_escape' | 'climb_up' | 'evade' = 'perch';
-  public monkeyTimer = 0;
+  public monkeyMode: 'perch' | 'crouch' | 'climb_down' | 'ground_run' | 'pounce' | 'ground_escape' | 'climb_up' | 'evade' = 'perch';
+  public monkeyTimer = 2.5;
   public monkeyEvadePending = false;
   public monkeyStart = new THREE.Vector3();
   public monkeyTarget = new THREE.Vector3();
@@ -839,12 +839,15 @@ export class Enemy {
       ctx.playSfx('teleport', 0.35);
     }
 
-    if (this.monkeyMode === 'perch') {
-      this.pos.x = this.homePos.x + Math.sin(ctx.time * 2.1 + this.animPhase) * 0.22;
-      this.pos.z = this.homePos.z + Math.cos(ctx.time * 1.8 + this.animPhase) * 0.18;
-      if (isThrower) {
-        // A coconut monkey visibly climbs down the trunk after each shot, then scampers back to the crown.
-        if (!ctx.playerInvisible && hDist < this.aggroRange && this.cdTimer <= 0 && baseY - this.pos.y < 0.8 && ctx.physics.hasLineOfSight(this.getCenter(), ctx.playerEye)) {
+    if (this.monkeyMode === 'perch' || this.monkeyMode === 'crouch') {
+      // Stay pressed into the bark and freeze; only occasionally shift into the foliage to hide.
+      const crouched = this.monkeyMode === 'crouch';
+      this.pos.x = this.homePos.x;
+      this.pos.z = this.homePos.z;
+      this.pos.y = baseY + (crouched ? 0.82 : 0);
+      const closeEnough = !ctx.playerInvisible && hDist < this.aggroRange && this.cdTimer <= 0;
+      if (closeEnough) {
+        if (isThrower) {
           this.turnToward(Math.atan2(toPlayer.x, toPlayer.z), 9, dt);
           this.performAttack(ctx, toPlayer, hDist);
           this.cdTimer = this.attackCooldown;
@@ -855,20 +858,23 @@ export class Enemy {
           this.monkeyTarget.y = 2.0;
           this.monkeyTimer = 0.85;
         } else {
-          const sway = Math.sin(ctx.time * 1.3 + this.animPhase);
-          this.pos.y = baseY - 1.0 + sway * 0.85;
+          // Spring straight from the palm to the hero; it never walks upright on two legs.
+          this.monkeyMode = 'pounce';
+          this.monkeyTimer = 0.64;
+          this.monkeyStart.copy(this.pos);
+          this.monkeyTarget.copy(ctx.playerPos);
+          this.monkeyTarget.y = ctx.playerPos.y + 0.35;
+          this.attackAnim = 0.5;
+          ctx.playSfx('growl', 0.45);
         }
       } else {
-        // Cling to the trunk and spring down only when the hero comes close.
-        this.pos.y = baseY - 0.55 + Math.sin(ctx.time * 2.4 + this.animPhase) * 0.32;
-        if (!ctx.playerInvisible && hDist < this.aggroRange && this.cdTimer <= 0) {
-          this.monkeyMode = 'climb_down';
-          this.monkeyStart.copy(this.pos);
-          this.monkeyTarget.copy(this.pos);
-          this.monkeyTarget.y = 0.35;
-          this.monkeyTimer = 0.78;
-          this.attackAnim = 0.35;
-          ctx.playSfx('growl', 0.45);
+        this.monkeyTimer = Math.max(0, this.monkeyTimer - dt);
+        if (!crouched && this.monkeyTimer <= 0) {
+          this.monkeyMode = 'crouch';
+          this.monkeyTimer = 2.0 + Math.random() * 2.4;
+        } else if (crouched && this.monkeyTimer <= 0) {
+          this.monkeyMode = 'perch';
+          this.monkeyTimer = 2.0 + Math.random() * 2.2;
         }
       }
     } else if (this.monkeyMode === 'climb_down' || this.monkeyMode === 'climb_up') {
@@ -893,6 +899,7 @@ export class Enemy {
         } else {
           this.homePos.copy(this.monkeyTarget);
           this.monkeyMode = 'perch';
+          this.monkeyTimer = 2.0 + Math.random() * 2.5;
         }
       }
     } else if (this.monkeyMode === 'ground_run') {
@@ -963,6 +970,7 @@ export class Enemy {
         this.homePos.copy(this.monkeyTarget);
         this.monkeyTreePos.set(this.monkeyTarget.x - this.monkeyTrunkOffset, 0, this.monkeyTarget.z);
         this.monkeyMode = 'perch';
+        this.monkeyTimer = 2.0 + Math.random() * 2.5;
       }
     }
 
