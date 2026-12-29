@@ -156,8 +156,14 @@ export function buildLevel10(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLe
     [36.5, 78, false], [47.5, 58, true],
   ];
   for (const [x, z, throwsCoconuts] of treeMonkeys) {
-    b.tree(x, 0, z, 'palm', false);
-    b.enemy('monkey', x, 5.2, z, throwsCoconuts ? 'coconut_thrower' : 'canopy_pouncer');
+    const laneCenter = [-42, -14, 14, 42].reduce((nearest, value) => Math.abs(value - x) < Math.abs(nearest - x) ? value : nearest);
+    const trunkOffset = Math.sign(laneCenter - x) * 0.9;
+    // Their escape route is only ever to another coconut palm, never to a generic tree.
+    for (const palmZ of [z - 7.6, z, z + 7.6]) b.tree(x, 0, palmZ, 'palm', false);
+    const monkey = b.enemy('monkey', x + trunkOffset, 5.2, z, throwsCoconuts ? 'coconut_thrower' : 'canopy_pouncer');
+    monkey.monkeyTreePos.set(x, 0, z);
+    monkey.monkeyTrunkOffset = trunkOffset;
+    monkey.homePos.copy(monkey.pos);
   }
 
   const surpriseWave = (id: string, x: number, z: number, step: number, title: string): void => {

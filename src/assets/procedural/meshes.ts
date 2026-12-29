@@ -277,16 +277,17 @@ export function createEnemyRig(kind: EnemyKind): ArticulatedRig {
       const face = track(rig, mat(0xe2ae72, 0.78));
       const eyes = new THREE.MeshBasicMaterial({ color: 0xffd34d });
       const torso = new THREE.Group();
-      torso.position.y = 0.88;
+      torso.position.y = 0.72;
       rig.torso = torso;
-      rig.torsoBaseY = 0.88;
-      const chest = new THREE.Mesh(new THREE.SphereGeometry(0.34, 9, 7), fur);
-      chest.scale.set(0.85, 1.2, 0.72);
-      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.23, 8, 6), face);
-      belly.position.set(0, -0.12, 0.17);
-      belly.scale.set(0.78, 1.05, 0.45);
+      rig.torsoBaseY = 0.72;
+      // Long-backed quadruped silhouette: forepaws and hind paws all reach the ground.
+      const chest = new THREE.Mesh(new THREE.SphereGeometry(0.38, 9, 7), fur);
+      chest.scale.set(0.82, 0.82, 1.48);
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), face);
+      belly.position.set(0, -0.08, 0.13);
+      belly.scale.set(0.78, 0.75, 1.05);
       const head = new THREE.Group();
-      head.position.set(0, 0.42, 0.12);
+      head.position.set(0, 0.08, 0.72);
       const skull = new THREE.Mesh(new THREE.SphereGeometry(0.29, 9, 7), fur);
       skull.scale.set(1.0, 0.95, 0.9);
       const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), face);
@@ -307,21 +308,21 @@ export function createEnemyRig(kind: EnemyKind): ArticulatedRig {
       head.add(skull, muzzle);
       torso.add(chest, belly, head);
       rig.head = head;
-      const limb = (x: number, y: number, length: number, material: THREE.Material, radius: number): THREE.Group => {
+      const limb = (x: number, y: number, z: number, length: number, material: THREE.Material, radius: number): THREE.Group => {
         const g = new THREE.Group();
-        g.position.set(x, y, 0);
+        g.position.set(x, y, z);
         const part = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 4, 6), material);
         part.position.y = -length * 0.48;
         g.add(part);
         torso.add(g);
         return g;
       };
-      rig.leftArm = limb(-0.34, 0.24, 0.56, fur, 0.085);
-      rig.rightArm = limb(0.34, 0.24, 0.56, fur, 0.085);
-      rig.legs.push({ pivot: limb(-0.19, -0.38, 0.5, fur, 0.09), phase: 0, amp: 0.75 });
-      rig.legs.push({ pivot: limb(0.19, -0.38, 0.5, fur, 0.09), phase: Math.PI, amp: 0.75 });
-      const tail = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 6, 12, Math.PI * 1.65), fur);
-      tail.position.set(0, -0.12, -0.34);
+      rig.leftArm = limb(-0.29, -0.08, 0.48, 0.58, fur, 0.09);
+      rig.rightArm = limb(0.29, -0.08, 0.48, 0.58, fur, 0.09);
+      rig.legs.push({ pivot: limb(-0.24, -0.08, -0.48, 0.58, fur, 0.1), phase: 0, amp: 0.82 });
+      rig.legs.push({ pivot: limb(0.24, -0.08, -0.48, 0.58, fur, 0.1), phase: Math.PI, amp: 0.82 });
+      const tail = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.055, 6, 12, Math.PI * 1.65), fur);
+      tail.position.set(0, -0.12, -0.78);
       tail.rotation.x = Math.PI * 0.45;
       torso.add(tail);
       rig.tail.push(tail);

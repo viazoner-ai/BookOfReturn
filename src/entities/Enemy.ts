@@ -162,6 +162,8 @@ export class Enemy {
   public monkeyEvadePending = false;
   public monkeyStart = new THREE.Vector3();
   public monkeyTarget = new THREE.Vector3();
+  public monkeyTreePos = new THREE.Vector3();
+  public monkeyTrunkOffset = 0;
   public cdTimer = 0.6;
   public specialTimer = 4.0;
   public burnTimer = 0;
@@ -828,9 +830,9 @@ export class Enemy {
 
     // A near miss or a hit triggers a fast leap to the next palm along the same tree wall.
     if (this.monkeyEvadePending && this.monkeyMode !== 'evade') {
-      const direction = this.homePos.z >= ctx.playerPos.z ? 1 : -1;
+      const direction = this.monkeyTreePos.z >= ctx.playerPos.z ? 1 : -1;
       this.monkeyStart.copy(this.pos);
-      this.monkeyTarget.set(this.homePos.x, baseY, this.homePos.z + direction * 7.6);
+      this.monkeyTarget.set(this.homePos.x, baseY, this.monkeyTreePos.z + direction * 7.6);
       this.monkeyTimer = 0.62;
       this.monkeyMode = 'evade';
       this.monkeyEvadePending = false;
@@ -958,17 +960,29 @@ export class Enemy {
       if (this.monkeyTimer <= 0) {
         this.pos.copy(this.monkeyTarget);
         this.homePos.copy(this.monkeyTarget);
+        this.monkeyTreePos.set(this.monkeyTarget.x - this.monkeyTrunkOffset, 0, this.monkeyTarget.z);
         this.monkeyMode = 'perch';
       }
     }
 
     const face = hDist > 0.1 ? Math.atan2(toPlayer.x, toPlayer.z) : this.yaw;
-    if (this.monkeyMode === 'pounce' || isThrower) this.turnToward(face, 8, dt);
+    const attachedToTrunk = this.monkeyMode === 'perch' || this.monkeyMode === 'climb_down' || this.monkeyMode === 'climb_up';
+    if (attachedToTrunk) {
+      const toTrunkX = this.monkeyTreePos.x - this.pos.x;
+      const toTrunkZ = this.monkeyTreePos.z - this.pos.z;
+      this.turnToward(Math.atan2(toTrunkX, toTrunkZ), 10, dt);
+    } else if (this.monkeyMode === 'pounce' || (isThrower && this.monkeyMode === 'evade')) {
+      this.turnToward(face, 8, dt);
+    }
     this.rig.root.position.copy(this.pos);
+    this.rig.body.rotation.order = 'YXZ';
     this.rig.body.rotation.y = this.yaw;
+    const climbing = attachedToTrunk || this.monkeyMode === 'evade' && this.pos.y > 1.5;
+    this.rig.body.rotation.x = climbing ? -Math.PI * 0.5 : 0;
     this.stridePhase += actualSpeed * 2.4 * dt;
     const floorY = ctx.physics.getFloorHeight(this.pos.x, 0.5, this.pos.z, 0.3);
     this.applyRigAnim(ctx, actualSpeed / Math.max(1, this.speed), 0, 0, floorY - this.pos.y);
+    if (this.rig.head && climbing) this.rig.head.rotation.x = Math.PI * 0.5;
   }
 
   protected performAttack(ctx: CombatContext, toPlayer: THREE.Vector3, hDist: number): void {
