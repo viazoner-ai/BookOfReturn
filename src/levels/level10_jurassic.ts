@@ -156,6 +156,7 @@ export function buildLevel10(physics: PhysicsWorld, cb: LevelCallbacks): BuiltLe
     [36.5, 78, false], [47.5, 58, true],
   ];
   for (const [x, z, throwsCoconuts] of treeMonkeys) {
+    b.tree(x, 0, z, 'palm', false);
     b.enemy('monkey', x, 5.2, z, throwsCoconuts ? 'coconut_thrower' : 'canopy_pouncer');
   }
 

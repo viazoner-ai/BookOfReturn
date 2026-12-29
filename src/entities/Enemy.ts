@@ -157,8 +157,9 @@ export class Enemy {
   public style: EnemyArchetype['style'];
   public state: EnemyState = 'idle';
   public stateTimer = 0;
-  public monkeyMode: 'perch' | 'pounce' | 'return' = 'perch';
+  public monkeyMode: 'perch' | 'climb_down' | 'ground_run' | 'pounce' | 'ground_escape' | 'climb_up' | 'evade' = 'perch';
   public monkeyTimer = 0;
+  public monkeyEvadePending = false;
   public monkeyStart = new THREE.Vector3();
   public monkeyTarget = new THREE.Vector3();
   public cdTimer = 0.6;
@@ -354,6 +355,7 @@ export class Enemy {
     this.hp = Math.max(0, this.hp - dealt);
     this.flashTimer = 0.12;
     this.flinchTimer = this.isBoss ? 0.1 : 0.24;
+    if (this.kind === 'monkey') this.monkeyEvadePending = true;
 
     const fireScale = this.isImmuneTo('fire') ? 0 : this.resistances.includes('fire') ? 0.5 : 1;
     const acidScale = this.isImmuneTo('acid') ? 0 : this.resistances.includes('acid') ? 0.5 : 1;
@@ -820,66 +822,143 @@ export class Enemy {
     const toPlayer = new THREE.Vector3().subVectors(ctx.playerPos, this.pos);
     const hDist = Math.hypot(toPlayer.x, toPlayer.z);
     const isThrower = this.tag === 'coconut_thrower';
+    const baseY = this.homePos.y;
     let actualSpeed = 0;
-    this.animPhase += dt * (this.monkeyMode === 'perch' ? 1.6 : 3.8);
+    this.animPhase += dt * (this.monkeyMode === 'perch' ? 1.8 : 4.3);
 
-    if (isThrower) {
-      // Coconut-throwers stay high in the canopy and fire in short, readable bursts.
-      this.pos.x = this.homePos.x + Math.sin(ctx.time * 1.3 + this.animPhase) * 0.28;
-      this.pos.y = this.homePos.y + Math.sin(ctx.time * 2.0 + this.animPhase) * 0.18;
-      if (!ctx.playerInvisible && hDist < this.aggroRange && this.cdTimer <= 0 && ctx.physics.hasLineOfSight(this.getCenter(), ctx.playerEye)) {
-        this.turnToward(Math.atan2(toPlayer.x, toPlayer.z), 8, dt);
-        this.performAttack(ctx, toPlayer, hDist);
-        this.cdTimer = this.attackCooldown;
-        this.attackAnim = 1;
-      }
-    } else if (this.monkeyMode === 'perch') {
-      // Quick, deceptive branch-to-branch motion keeps them difficult to track.
-      this.pos.x = this.homePos.x + Math.sin(ctx.time * 1.7 + this.animPhase) * 0.55;
-      this.pos.z = this.homePos.z + Math.cos(ctx.time * 1.35 + this.animPhase) * 0.42;
-      this.pos.y = this.homePos.y + Math.sin(ctx.time * 2.4 + this.animPhase) * 0.18;
-      if (!ctx.playerInvisible && hDist < this.aggroRange && this.cdTimer <= 0) {
-        this.monkeyMode = 'pounce';
-        this.monkeyTimer = 0.68;
-        this.monkeyStart.copy(this.pos);
-        this.monkeyTarget.copy(ctx.playerPos);
-        this.monkeyTarget.y = ctx.playerPos.y + 0.4;
-        this.attackAnim = 0.4;
-        ctx.playSfx('growl', 0.45);
-      }
-    } else if (this.monkeyMode === 'pounce') {
-      if (ctx.playerInvisible) {
-        this.monkeyMode = 'return';
-      } else {
-        this.monkeyTimer = Math.max(0, this.monkeyTimer - dt);
-        const t = 1 - this.monkeyTimer / 0.68;
-        this.pos.lerpVectors(this.monkeyStart, this.monkeyTarget, t);
-        this.pos.y += Math.sin(t * Math.PI) * 2.5;
-        if (this.monkeyTimer <= 0) {
-          const hitDist = this.pos.distanceTo(ctx.playerPos);
-          if (hitDist < 3.0) {
-            const knock = new THREE.Vector3().subVectors(ctx.playerPos, this.monkeyStart).setY(0).normalize();
-            ctx.damagePlayer(this.damage, { knockDir: knock, knockForce: 4.5, attacker: this, isMelee: true });
-            ctx.fx.burst(this.getCenter(), 0xb4e85c, 8, 3.4, 0.4, 0.55);
-            ctx.playSfx('punch', 0.55);
-          }
-          this.monkeyMode = 'return';
-          this.cdTimer = 2.3 + Math.random() * 1.2;
-          this.attackAnim = 1;
-        }
-      }
+    // A near miss or a hit triggers a fast leap to the next palm along the same tree wall.
+    if (this.monkeyEvadePending && this.monkeyMode !== 'evade') {
+      const direction = this.homePos.z >= ctx.playerPos.z ? 1 : -1;
+      this.monkeyStart.copy(this.pos);
+      this.monkeyTarget.set(this.homePos.x, baseY, this.homePos.z + direction * 7.6);
+      this.monkeyTimer = 0.62;
+      this.monkeyMode = 'evade';
+      this.monkeyEvadePending = false;
+      ctx.playSfx('teleport', 0.35);
     }
 
-    if (this.monkeyMode === 'return') {
-      const back = new THREE.Vector3().subVectors(this.homePos, this.pos);
-      const d = back.length();
-      if (d < 0.45) {
-        this.pos.copy(this.homePos);
-        this.monkeyMode = 'perch';
+    if (this.monkeyMode === 'perch') {
+      this.pos.x = this.homePos.x + Math.sin(ctx.time * 2.1 + this.animPhase) * 0.22;
+      this.pos.z = this.homePos.z + Math.cos(ctx.time * 1.8 + this.animPhase) * 0.18;
+      if (isThrower) {
+        // A coconut monkey visibly climbs down the trunk after each shot, then scampers back to the crown.
+        if (!ctx.playerInvisible && hDist < this.aggroRange && this.cdTimer <= 0 && baseY - this.pos.y < 0.8 && ctx.physics.hasLineOfSight(this.getCenter(), ctx.playerEye)) {
+          this.turnToward(Math.atan2(toPlayer.x, toPlayer.z), 9, dt);
+          this.performAttack(ctx, toPlayer, hDist);
+          this.cdTimer = this.attackCooldown;
+          this.attackAnim = 1;
+          this.monkeyMode = 'climb_down';
+          this.monkeyStart.copy(this.pos);
+          this.monkeyTarget.copy(this.pos);
+          this.monkeyTarget.y = 2.0;
+          this.monkeyTimer = 0.85;
+        } else {
+          const sway = Math.sin(ctx.time * 1.3 + this.animPhase);
+          this.pos.y = baseY - 1.0 + sway * 0.85;
+        }
       } else {
-        const step = Math.min(d, dt * 17);
-        this.pos.addScaledVector(back.normalize(), step);
-        actualSpeed = step / Math.max(dt, 0.001);
+        // Cling to the trunk and spring down only when the hero comes close.
+        this.pos.y = baseY - 0.55 + Math.sin(ctx.time * 2.4 + this.animPhase) * 0.32;
+        if (!ctx.playerInvisible && hDist < this.aggroRange && this.cdTimer <= 0) {
+          this.monkeyMode = 'climb_down';
+          this.monkeyStart.copy(this.pos);
+          this.monkeyTarget.copy(this.pos);
+          this.monkeyTarget.y = 0.35;
+          this.monkeyTimer = 0.78;
+          this.attackAnim = 0.35;
+          ctx.playSfx('growl', 0.45);
+        }
+      }
+    } else if (this.monkeyMode === 'climb_down' || this.monkeyMode === 'climb_up') {
+      this.monkeyTimer = Math.max(0, this.monkeyTimer - dt);
+      const duration = this.monkeyMode === 'climb_down' ? 0.85 : 0.95;
+      const t = 1 - this.monkeyTimer / duration;
+      this.pos.lerpVectors(this.monkeyStart, this.monkeyTarget, t);
+      // Arms and legs animate quickly as the monkey hugs and scrambles up the trunk.
+      actualSpeed = Math.abs(this.monkeyTarget.y - this.monkeyStart.y) / duration;
+      if (this.monkeyTimer <= 0) {
+        this.pos.copy(this.monkeyTarget);
+        if (this.monkeyMode === 'climb_down') {
+          if (isThrower) {
+            this.monkeyMode = 'climb_up';
+            this.monkeyStart.copy(this.pos);
+            this.monkeyTarget.copy(this.homePos);
+            this.monkeyTimer = 0.95;
+          } else {
+            this.monkeyMode = 'ground_run';
+            this.monkeyTimer = 2.5;
+          }
+        } else {
+          this.homePos.copy(this.monkeyTarget);
+          this.monkeyMode = 'perch';
+        }
+      }
+    } else if (this.monkeyMode === 'ground_run') {
+      this.monkeyTimer = Math.max(0, this.monkeyTimer - dt);
+      this.pos.y = 0.35;
+      if (!ctx.playerInvisible && hDist < 4.4) {
+        this.monkeyMode = 'pounce';
+        this.monkeyTimer = 0.56;
+        this.monkeyStart.copy(this.pos);
+        this.monkeyTarget.copy(ctx.playerPos);
+        this.monkeyTarget.y = 0.4;
+        this.attackAnim = 0.5;
+      } else if (this.monkeyTimer <= 0 || ctx.playerInvisible) {
+        this.monkeyMode = 'ground_escape';
+        const sign = this.homePos.z >= ctx.playerPos.z ? 1 : -1;
+        this.monkeyTarget.set(this.homePos.x, 0.35, this.homePos.z + sign * 7.6);
+      } else {
+        const chase = new THREE.Vector3(ctx.playerPos.x - this.pos.x, 0, ctx.playerPos.z - this.pos.z).normalize();
+        this.pos.addScaledVector(chase, dt * 7.8);
+        this.yaw = Math.atan2(chase.x, chase.z);
+        actualSpeed = 7.8;
+      }
+    } else if (this.monkeyMode === 'pounce') {
+      this.monkeyTimer = Math.max(0, this.monkeyTimer - dt);
+      const t = 1 - this.monkeyTimer / 0.56;
+      this.pos.lerpVectors(this.monkeyStart, this.monkeyTarget, t);
+      this.pos.y += Math.sin(t * Math.PI) * 2.1;
+      if (this.monkeyTimer <= 0) {
+        if (this.pos.distanceTo(ctx.playerPos) < 3.0 && !ctx.playerInvisible) {
+          const knock = new THREE.Vector3().subVectors(ctx.playerPos, this.monkeyStart).setY(0).normalize();
+          ctx.damagePlayer(this.damage, { knockDir: knock, knockForce: 4.5, attacker: this, isMelee: true });
+          ctx.fx.burst(this.getCenter(), 0xb4e85c, 8, 3.4, 0.4, 0.55);
+          ctx.playSfx('punch', 0.55);
+        }
+        this.monkeyMode = 'ground_escape';
+        const sign = this.homePos.z >= ctx.playerPos.z ? 1 : -1;
+        this.monkeyTarget.set(this.homePos.x, 0.35, this.homePos.z + sign * 7.6);
+        this.cdTimer = 2.2 + Math.random() * 1.2;
+        this.attackAnim = 1;
+      }
+    } else if (this.monkeyMode === 'ground_escape') {
+      this.pos.y = 0.35;
+      const run = new THREE.Vector3(this.monkeyTarget.x - this.pos.x, 0, this.monkeyTarget.z - this.pos.z);
+      const d = run.length();
+      if (d < 1.2) {
+        this.monkeyMode = 'climb_up';
+        this.monkeyStart.copy(this.pos);
+        this.homePos.copy(this.monkeyTarget);
+        this.homePos.y = baseY;
+        this.monkeyTarget.copy(this.homePos);
+        this.monkeyTimer = 0.95;
+        this.cdTimer = 2.0 + Math.random() * 1.2;
+      } else {
+        run.normalize();
+        this.pos.addScaledVector(run, Math.min(d, dt * 10));
+        this.yaw = Math.atan2(run.x, run.z);
+        actualSpeed = 10;
+      }
+    } else if (this.monkeyMode === 'evade') {
+      this.monkeyTimer = Math.max(0, this.monkeyTimer - dt);
+      const t = 1 - this.monkeyTimer / 0.62;
+      this.pos.lerpVectors(this.monkeyStart, this.monkeyTarget, t);
+      this.pos.y += Math.sin(t * Math.PI) * 2.0;
+      actualSpeed = 14;
+      if (this.monkeyTimer <= 0) {
+        this.pos.copy(this.monkeyTarget);
+        this.homePos.copy(this.monkeyTarget);
+        this.monkeyMode = 'perch';
       }
     }
 
