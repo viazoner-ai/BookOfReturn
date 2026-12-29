@@ -942,6 +942,7 @@ export class Enemy {
         this.monkeyStart.copy(this.pos);
         this.homePos.copy(this.monkeyTarget);
         this.homePos.y = baseY;
+        this.monkeyTreePos.set(this.homePos.x - this.monkeyTrunkOffset, 0, this.homePos.z);
         this.monkeyTarget.copy(this.homePos);
         this.monkeyTimer = 0.95;
         this.cdTimer = 2.0 + Math.random() * 1.2;
@@ -977,11 +978,12 @@ export class Enemy {
     this.rig.root.position.copy(this.pos);
     this.rig.body.rotation.order = 'YXZ';
     this.rig.body.rotation.y = this.yaw;
-    const climbing = attachedToTrunk || this.monkeyMode === 'evade' && this.pos.y > 1.5;
-    this.rig.body.rotation.x = climbing ? -Math.PI * 0.5 : 0;
+    const climbing = attachedToTrunk || (this.monkeyMode === 'evade' && this.pos.y > 1.5);
     this.stridePhase += actualSpeed * 2.4 * dt;
     const floorY = ctx.physics.getFloorHeight(this.pos.x, 0.5, this.pos.z, 0.3);
     this.applyRigAnim(ctx, actualSpeed / Math.max(1, this.speed), 0, 0, floorY - this.pos.y);
+    // applyRigAnim writes its generic pitch, so set the monkey's upright trunk-cling pose afterwards.
+    this.rig.body.rotation.x = climbing ? -Math.PI * 0.5 : 0;
     if (this.rig.head && climbing) this.rig.head.rotation.x = Math.PI * 0.5;
   }
 
